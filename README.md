@@ -676,6 +676,7 @@ endpoint, err := hooks.Create(stackin.WebhookEndpoint{
 })
 hooks.List()                                   // a plain list; secrets are never returned
 hooks.Deliveries(stackin.PageQuery{Limit: 20}) // every attempt: status, attempts, last_error
+hooks.UpdateEvents(id, []string{"invoice.cancelled"}) // replaces the events, keeps queued deliveries
 hooks.Delete(endpoint["id"].(string))          // stops delivery, keeps the history
 ```
 
@@ -850,7 +851,7 @@ note, err := client.ConsultByDPS(apiErr.DocumentID)
 - `*stackin.ItemNotFoundError` — 404 `ITEM_NOT_FOUND`: no item of this company has that id. It wraps an `*APIError`.
 - `*stackin.ItemInactiveError`, `*stackin.ItemKindMismatchError`, `*stackin.ItemTaxRequiredError`, `*stackin.ItemTaxRegimeMismatchError` — the 422 answers of `Issue` for a line with `ItemID`: the item is deactivated (`ITEM_INACTIVE`), is a service on an NF-e or a product on an NFS-e (`ITEM_KIND_MISMATCH`), has a tax situation that needs the line's own `Tax` (`ITEM_TAX_REQUIRED`), or has a CST/CSOSN that does not fit the company's tax regime (a CSOSN is for Simples Nacional, a CST for the rest) or an export CFOP (`ITEM_TAX_REGIME_MISMATCH`). `ItemID` names the item and, on the last three, `Index` the line. Each wraps an `*APIError`.
 - `*stackin.ConnectionFailedError` — the API didn't respond (network/DNS/timeout).
-- `*stackin.InvoiceError` — `Issue()`'s `Items` is empty, missing `NCM`/`CFOP` on an item for NFE, a missing/incomplete `RecipientAddress` on NFE, or any other check listed under [Checked before the request goes out](#checked-before-the-request-goes-out). Also `Stats()` with `days` outside 1–365, `Classify()` with a `Description` outside 3–500 characters, a `DocumentType` other than NFE/NFSE or a `RecipientState` that is not two letters, `FiscalReference.Cities()` with a `name` outside 2–100 characters or a `State` that is not two letters, `Webhooks.Create()` with a URL that is not `https://`, a secret outside 16–255 characters or an event name not in `WebhookEvents`, and an invoice or endpoint id that is empty, `.` or `..` (ids are escaped as one path segment).
+- `*stackin.InvoiceError` — `Issue()`'s `Items` is empty, missing `NCM`/`CFOP` on an item for NFE, a missing/incomplete `RecipientAddress` on NFE, or any other check listed under [Checked before the request goes out](#checked-before-the-request-goes-out). Also `Stats()` with `days` outside 1–365, `Classify()` with a `Description` outside 3–500 characters, a `DocumentType` other than NFE/NFSE or a `RecipientState` that is not two letters, `FiscalReference.Cities()` with a `name` outside 2–100 characters or a `State` that is not two letters, `Webhooks.Create()` with a URL that is not `https://`, a secret outside 16–255 characters or an event name not in `WebhookEvents` (also `Webhooks.UpdateEvents()`), and an invoice or endpoint id that is empty, `.` or `..` (ids are escaped as one path segment).
 
 Building the full fiscal document (issuer data, service code, tax groups, schema-accurate XML) is the API's job — configured once per company, not passed on every call.
 
