@@ -676,7 +676,7 @@ endpoint, err := hooks.Create(stackin.WebhookEndpoint{
 })
 hooks.List()                                   // a plain list; secrets are never returned
 hooks.Deliveries(stackin.PageQuery{Limit: 20}) // every attempt: status, attempts, last_error
-hooks.UpdateEvents(id, []string{"invoice.cancelled"}) // replaces the events, keeps queued deliveries
+hooks.UpdateEvents(endpoint["id"].(string), []string{"invoice.cancelled"}) // replaces the events, keeps queued deliveries
 hooks.Delete(endpoint["id"].(string))          // stops delivery, keeps the history
 ```
 
