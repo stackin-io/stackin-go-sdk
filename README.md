@@ -741,6 +741,21 @@ os.WriteFile(accessKey+".xml", []byte(xml), 0o644)
 
 A key this company has no document for is an `*APIError` 404. Like `Pdf`, it takes the `DocumentType`, which the route requires.
 
+## Received documents in detail
+
+`ReceivedInvoices` reads what suppliers issued against the company: the counts, one document in full and its DANFE. Listing, the XML, the manifestation and the sync stay on `Invoice`.
+
+```go
+received := stackin.NewReceivedInvoices(stackin.WithAPIKey("..."))
+
+stats, err := received.Stats(30)       // 1 to 365 days; 0 lets the API answer for 30
+detail, err := received.Detail(id)     // the id the listing returns: summary, full NF-e, events
+danfe, err := received.Pdf(id)         // raw bytes
+os.WriteFile("danfe.pdf", danfe, 0o644)
+```
+
+`Pdf` is an `*APIError` 404 until the full document arrived, and a `*PaymentRequiredError` on 402. `WithCompany` and `ForCompany` work here as on `Invoice`.
+
 ## Several companies on one credential
 
 An API key is one company and needs nothing here: with no company set, requests are exactly what they were before. A credential authorized for several companies (an OAuth connection) has to say which one each call acts on, by the company id or its CNPJ (punctuation is ignored). It goes out as the `X-Stackin-Company` header on every request, lookups included.
