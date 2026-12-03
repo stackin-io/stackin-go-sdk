@@ -95,6 +95,56 @@ func TestWebhookListIsAPlainList(t *testing.T) {
 	}
 }
 
+func TestWebhookUpdateEventsReplacesTheEvents(t *testing.T) {
+	url, got := routeServer(t, http.StatusOK, `{"id":"wh-1","url":"https://shop.example/stackin","events":["invoice.cancelled"],"environment":"production","is_active":true,"created_at":"2026-12-01T10:00:00Z"}`)
+
+	endpoint, err := NewWebhooks(WithBaseURL(url), WithAPIKey("k")).UpdateEvents("wh-1", []string{"invoice.cancelled"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.method != http.MethodPatch || got.uri != "/api/v1/webhooks/wh-1" {
+		t.Errorf("request = %s %s", got.method, got.uri)
+	}
+	if want := map[string]any{"events": []any{"invoice.cancelled"}}; !reflect.DeepEqual(got.body, want) {
+		t.Errorf("body = %v, want %v", got.body, want)
+	}
+	if endpoint["id"] != "wh-1" || endpoint["is_active"] != true || !reflect.DeepEqual(endpoint["events"], []any{"invoice.cancelled"}) {
+		t.Errorf("endpoint = %v", endpoint)
+	}
+	if _, ok := endpoint["secret"]; ok {
+		t.Error("secret returned")
+	}
+}
+
+func TestWebhookUpdateEventsRefusesWhatTheAPIWould(t *testing.T) {
+	url, got := routeServer(t, http.StatusOK, `{}`)
+	hooks := NewWebhooks(WithBaseURL(url), WithAPIKey("k"))
+
+	_, err := hooks.UpdateEvents("wh-1", []string{"invoice.paid", "invoice.authorized"})
+	wantRefusal(t, err, "unknown events: invoice.paid. Known: invoice.authorized")
+	_, err = hooks.UpdateEvents("a/b", []string{"invoice.authorized"})
+	if err != nil || got.path != "/api/v1/webhooks/a%2Fb" {
+		t.Errorf("path = %s, err = %v", got.path, err)
+	}
+	_, err = hooks.UpdateEvents("..", []string{"invoice.authorized"})
+	wantRefusal(t, err, "path segment")
+	if got.calls != 1 {
+		t.Errorf("calls = %d, want 1", got.calls)
+	}
+}
+
+func TestWebhookUpdateEventsMapsTheAPIErrors(t *testing.T) {
+	for _, status := range []int{http.StatusNotFound, http.StatusUnprocessableEntity} {
+		url, _ := routeServer(t, status, `{"detail":"webhook not found"}`)
+
+		_, err := NewWebhooks(WithBaseURL(url), WithAPIKey("k")).UpdateEvents("wh-9", []string{"invoice.authorized"})
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != status {
+			t.Errorf("status %d: err = %v, want *APIError", status, err)
+		}
+	}
+}
+
 func TestWebhookDeleteEscapesTheID(t *testing.T) {
 	url, got := routeServer(t, http.StatusNoContent, ``)
 	hooks := NewWebhooks(WithBaseURL(url), WithAPIKey("k"))

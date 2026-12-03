@@ -75,15 +75,22 @@ func (w *Webhooks) Create(endpoint WebhookEndpoint) (map[string]any, error) {
 
 	payload := map[string]any{"url": endpoint.URL, "secret": endpoint.Secret}
 	if endpoint.Events != nil {
-		if unknown := unknownEvents(endpoint.Events); len(unknown) > 0 {
-			return nil, &InvoiceError{Message: fmt.Sprintf(
-				"unknown events: %s. Known: %s",
-				strings.Join(unknown, ", "), strings.Join(WebhookEvents, ", "),
-			)}
+		if err := checkEvents(endpoint.Events); err != nil {
+			return nil, err
 		}
 		payload["events"] = endpoint.Events
 	}
 	return w.request(http.MethodPost, "/webhooks", payload, nil)
+}
+
+func checkEvents(events []string) error {
+	if unknown := unknownEvents(events); len(unknown) > 0 {
+		return &InvoiceError{Message: fmt.Sprintf(
+			"unknown events: %s. Known: %s",
+			strings.Join(unknown, ", "), strings.Join(WebhookEvents, ", "),
+		)}
+	}
+	return nil
 }
 
 func unknownEvents(events []string) []string {
@@ -111,6 +118,24 @@ func (w *Webhooks) List() ([]map[string]any, error) {
 		return nil, err
 	}
 	return decodeRows(raw)
+}
+
+// UpdateEvents replaces the events an active endpoint receives, keeping the
+// deliveries already queued. The endpoint comes back without its secret. An
+// id this company does not have, or an inactive endpoint, is an *APIError
+// 404.
+func (w *Webhooks) UpdateEvents(endpointID string, events []string) (map[string]any, error) {
+	id, err := segment(endpointID)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkEvents(events); err != nil {
+		return nil, err
+	}
+	if events == nil {
+		events = []string{}
+	}
+	return w.request(http.MethodPatch, "/webhooks/"+id, map[string]any{"events": events}, nil)
 }
 
 // Delete stops delivery to one endpoint, keeping what was already sent.
