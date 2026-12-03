@@ -187,3 +187,18 @@ func TestMeMapsTheOtherAPIErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestMeListingsRefuseWhatTheAPIWouldWithoutARequest(t *testing.T) {
+	url, got := routeServer(t, http.StatusOK, `{}`)
+	me := NewMe(WithBaseURL(url), WithAPIKey("k"))
+
+	for _, c := range []struct{ limit, offset int }{{-1, 0}, {101, 0}, {10, -1}} {
+		_, err := me.Notifications(NotificationQuery{Limit: c.limit, Offset: c.offset})
+		wantRefusal(t, err, "must be")
+		_, err = me.CreditTransactions(CreditQuery{PageQuery: PageQuery{Limit: c.limit, Offset: c.offset}})
+		wantRefusal(t, err, "must be")
+	}
+	if got.calls != 0 {
+		t.Errorf("calls = %d, want 0", got.calls)
+	}
+}

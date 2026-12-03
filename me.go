@@ -89,6 +89,9 @@ func (m *Me) Plans() ([]map[string]any, error) {
 // CreditTransactions returns a page of the account's ledger: purchases,
 // grants and consumption. It is empty unless the user owns the account.
 func (m *Me) CreditTransactions(query CreditQuery) (map[string]any, error) {
+	if err := checkWindow(query.Limit, query.Offset); err != nil {
+		return nil, err
+	}
 	params := query.PageQuery.values()
 	if query.Type != "" {
 		params.Set("type", query.Type)
@@ -115,6 +118,9 @@ func (m *Me) CreditPacks() ([]map[string]any, error) {
 // companies the token covers, or about none, unread first, with the unread
 // count and the total.
 func (m *Me) Notifications(query NotificationQuery) (map[string]any, error) {
+	if err := checkWindow(query.Limit, query.Offset); err != nil {
+		return nil, err
+	}
 	params := url.Values{}
 	if query.Limit > 0 {
 		params.Set("limit", strconv.Itoa(query.Limit))
@@ -141,4 +147,14 @@ func (m *Me) MarkNotificationRead(notificationID string) error {
 func (m *Me) MarkAllNotificationsRead() error {
 	_, err := m.send(http.MethodPost, "/me/notifications/read-all", nil, nil)
 	return err
+}
+
+func checkWindow(limit, offset int) error {
+	if limit != 0 && (limit < 1 || limit > 100) {
+		return &InvoiceError{Message: "limit must be 1 to 100"}
+	}
+	if offset < 0 {
+		return &InvoiceError{Message: "offset must be 0 or more"}
+	}
+	return nil
 }

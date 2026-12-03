@@ -54,11 +54,11 @@ func TestIntegrationsOrdersWithoutQuerySendsNoParams(t *testing.T) {
 func TestIntegrationsOrdersSendsTheQuery(t *testing.T) {
 	url, got := routeServer(t, http.StatusOK, `{}`)
 
-	_, err := NewIntegrations(WithBaseURL(url), WithAPIKey("k")).Orders("i-1", OrderQuery{Status: "paid", Page: 2, PerPage: 50})
+	_, err := NewIntegrations(WithBaseURL(url), WithAPIKey("k")).Orders("i-1", OrderQuery{Status: "authorized", Page: 2, PerPage: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.query["status"][0] != "paid" || got.query["page"][0] != "2" || got.query["per_page"][0] != "50" {
+	if got.query["status"][0] != "authorized" || got.query["page"][0] != "2" || got.query["per_page"][0] != "50" {
 		t.Errorf("query = %v", got.query)
 	}
 }
@@ -116,5 +116,28 @@ func TestIntegrationsMapTheAPIErrors(t *testing.T) {
 				t.Errorf("%s %d: err = %v, want *APIError", name, status, err)
 			}
 		}
+	}
+}
+
+func TestIntegrationsOrdersRefuseWhatTheAPIWouldWithoutARequest(t *testing.T) {
+	url, got := routeServer(t, http.StatusOK, `{}`)
+	integrations := NewIntegrations(WithBaseURL(url), WithAPIKey("k"))
+
+	cases := []struct {
+		query    OrderQuery
+		fragment string
+	}{
+		{OrderQuery{Status: "paid"}, "unknown status"},
+		{OrderQuery{Page: -1}, "page"},
+		{OrderQuery{Page: 10001}, "page"},
+		{OrderQuery{PerPage: -1}, "per_page"},
+		{OrderQuery{PerPage: 101}, "per_page"},
+	}
+	for _, c := range cases {
+		_, err := integrations.Orders("i-1", c.query)
+		wantRefusal(t, err, c.fragment)
+	}
+	if got.calls != 0 {
+		t.Errorf("calls = %d, want 0", got.calls)
 	}
 }

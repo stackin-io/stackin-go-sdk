@@ -798,7 +798,7 @@ integrations := stackin.NewIntegrations(stackin.WithAPIKey("..."))
 
 all, err := integrations.List()
 one, err := integrations.Get(id)
-orders, err := integrations.Orders(id, stackin.OrderQuery{Status: "paid", Page: 1, PerPage: 50}) // most recently updated first
+orders, err := integrations.Orders(id, stackin.OrderQuery{Status: "authorized", Page: 1, PerPage: 50}) // most recently updated first
 requests, err := integrations.DataRequests(id) // personal-data requests, newest first
 ```
 
