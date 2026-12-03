@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.31.0 — 2026-12-03
+
+### Features
+- **clients:** methods for the public read routes of stackin-api 0.75.0 (#74)
+
 ## v0.30.0 — 2026-12-03
 
 ### Features
