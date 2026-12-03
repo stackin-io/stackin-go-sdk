@@ -789,6 +789,21 @@ address, err := reference.PostalCode("01310100") // street, neighbourhood, IBGE 
 
 A CEP without 8 digits is an `*APIError` 422 and an unknown one a 404, in which case the address is typed by hand.
 
+## Integrations
+
+`Integrations` reads the platform accounts connected to the company, read only, in the credential's own environment. An OAuth credential needs `integration:read`.
+
+```go
+integrations := stackin.NewIntegrations(stackin.WithAPIKey("..."))
+
+all, err := integrations.List()
+one, err := integrations.Get(id)
+orders, err := integrations.Orders(id, stackin.OrderQuery{Status: "paid", Page: 1, PerPage: 50}) // most recently updated first
+requests, err := integrations.DataRequests(id) // personal-data requests, newest first
+```
+
+An id the company does not have is an `*APIError` 404. `WithCompany` and `ForCompany` work here as on `Invoice`.
+
 ## Several companies on one credential
 
 An API key is one company and needs nothing here: with no company set, requests are exactly what they were before. A credential authorized for several companies (an OAuth connection) has to say which one each call acts on, by the company id or its CNPJ (punctuation is ignored). It goes out as the `X-Stackin-Company` header on every request, lookups included.
