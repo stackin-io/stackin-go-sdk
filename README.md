@@ -804,6 +804,28 @@ requests, err := integrations.DataRequests(id) // personal-data requests, newest
 
 An id the company does not have is an `*APIError` 404. `WithCompany` and `ForCompany` work here as on `Invoice`.
 
+## The user behind an OAuth token
+
+`Me` reads the person who approved an OAuth token: their profile, the account they bill on and their notifications. An API key belongs to a company, not a person, so every call here answers an `*APIError` 403 whose `Detail` carries `user_required`.
+
+```go
+me := stackin.NewMe(stackin.WithAPIKey("<OAuth access token>"))
+
+profile, err := me.Profile()           // id, e-mail, name, language
+account, err := me.Account()           // account, balance and the covered companies
+usage, err := me.Usage()
+details, err := me.UsageDetails()      // by company and day
+plans, err := me.Plans()
+packs, err := me.CreditPacks()
+ledger, err := me.CreditTransactions(stackin.CreditQuery{Type: "purchase", PageQuery: stackin.PageQuery{Limit: 20}})
+
+inbox, err := me.Notifications(stackin.NotificationQuery{Limit: 20}) // unread first
+err = me.MarkNotificationRead(id)
+err = me.MarkAllNotificationsRead()
+```
+
+The scopes are `account:read` (`Profile`, `Account`), `billing:read` (usage, plans, ledger, credit packs) and `notifications`. Only the companies the token was granted are counted and listed.
+
 ## Several companies on one credential
 
 An API key is one company and needs nothing here: with no company set, requests are exactly what they were before. A credential authorized for several companies (an OAuth connection) has to say which one each call acts on, by the company id or its CNPJ (punctuation is ignored). It goes out as the `X-Stackin-Company` header on every request, lookups included.
