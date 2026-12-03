@@ -773,6 +773,22 @@ profile, err := company.NFSeProfile(stackin.NFSeProfileQuery{
 
 `NFSeProfile` says which NFS-e request fields and company settings the company may fill in the credential's environment. `ConnectedApps` needs `invoice:read` on an OAuth credential.
 
+## Countries, fiscal fields and postal codes
+
+`FiscalReference` also reads the data a company form is built from:
+
+```go
+reference := stackin.NewFiscalReference(stackin.WithAPIKey("..."))
+
+countries, err := reference.Countries()
+states, err := reference.Subdivisions("BR")
+fields, err := reference.FiscalFields("BR")      // what Company.Update takes, with labels and options
+itemFields, err := reference.ItemFields(stackin.NFSE)
+address, err := reference.PostalCode("01310100") // street, neighbourhood, IBGE city code, state
+```
+
+A CEP without 8 digits is an `*APIError` 422 and an unknown one a 404, in which case the address is typed by hand.
+
 ## Several companies on one credential
 
 An API key is one company and needs nothing here: with no company set, requests are exactly what they were before. A credential authorized for several companies (an OAuth connection) has to say which one each call acts on, by the company id or its CNPJ (punctuation is ignored). It goes out as the `X-Stackin-Company` header on every request, lookups included.

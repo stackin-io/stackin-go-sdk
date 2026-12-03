@@ -221,6 +221,64 @@ func (r *FiscalReference) Cities(name string, query CityQuery) ([]map[string]any
 	return decodeRows(raw)
 }
 
+// Countries lists every country a company can be registered under, with
+// the fiscal documents Stackin issues there.
+func (r *FiscalReference) Countries() ([]map[string]any, error) {
+	raw, err := r.send("GET", "/countries", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return decodeRows(raw)
+}
+
+// Subdivisions lists a country's states or provinces, by its ISO 3166-1
+// alpha-2 code.
+func (r *FiscalReference) Subdivisions(code string) ([]map[string]any, error) {
+	return r.countryRows(code, "subdivisions")
+}
+
+// FiscalFields lists the company fiscal fields of a country: what
+// FiscalFields on Company.Update takes, with labels, types and options.
+func (r *FiscalReference) FiscalFields(code string) ([]map[string]any, error) {
+	return r.countryRows(code, "fiscal-fields")
+}
+
+func (r *FiscalReference) countryRows(code, resource string) ([]map[string]any, error) {
+	escaped, err := segment(code)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := r.send("GET", "/countries/"+escaped+"/"+resource, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return decodeRows(raw)
+}
+
+// ItemFields lists the per-item fields of a document type, nfe or nfse.
+func (r *FiscalReference) ItemFields(documentType DocumentType) ([]map[string]any, error) {
+	escaped, err := segment(string(documentType))
+	if err != nil {
+		return nil, err
+	}
+	raw, err := r.send("GET", "/document-types/"+escaped+"/item-fields", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return decodeRows(raw)
+}
+
+// PostalCode returns the street, neighbourhood, IBGE city code and state
+// one CEP names. A CEP without 8 digits is an *APIError 422 and an unknown
+// one a 404, in which case the address is typed by hand.
+func (r *FiscalReference) PostalCode(cep string) (map[string]any, error) {
+	escaped, err := segment(cep)
+	if err != nil {
+		return nil, err
+	}
+	return r.request("GET", "/postal-codes/"+escaped, nil, nil)
+}
+
 func decodeRows(raw []byte) ([]map[string]any, error) {
 	var parsed []map[string]any
 	if len(raw) > 0 {
