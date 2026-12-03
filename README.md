@@ -727,6 +727,105 @@ stackin.NewInvoice(stackin.WithAPIKey("...")).Issue(stackin.IssueRequest{
 - On `Issue`, a line with `ItemID` may leave `Description` empty: it is left out of the request and the catalog fills it, with `Unit`, `Barcode`, `NCM`, `CFOP`, `CEST`, `Tax`, `ServiceCode`, `TaxRetained` and the price (when neither `Amount` nor `UnitPrice` is set). A field set on the line wins. With `ItemID`, the SDK does not default `Unit` to `UN`, sends `tax_retained` only when `TaxRetained` is set (it is a `*bool`, so `ptr(false)` turns off a retention the item has) and does not require `NCM`/`CFOP` locally on an NF-e: the API checks the filled line. An item whose tax situation needs an ICMS base and rate is refused (`*ItemTaxRequiredError`) unless the line sends its own `Tax`.
 - Reading needs `invoice:read`; creating, editing and deactivating need `invoice:issue`. `WithCompany` and `ForCompany` work here as on `Invoice`. Responses are plain maps, as on `Clients`.
 
+## XML of an issued document
+
+`XML` returns the authorized XML of a document this company issued, as text: an NF-e's `nfeProc` (the signed NF-e with the SEFAZ's `protNFe`) when that answer was kept, else the signed NF-e; an NFS-e as the national ADN returned it. It reads what the API stored and does not call the authorizer.
+
+```go
+xml, err := client.XML(accessKey, stackin.NFE)
+if err != nil {
+    log.Fatal(err)
+}
+os.WriteFile(accessKey+".xml", []byte(xml), 0o644)
+```
+
+A key this company has no document for is an `*APIError` 404. Like `Pdf`, it takes the `DocumentType`, which the route requires.
+
+## Received documents in detail
+
+`ReceivedInvoices` reads what suppliers issued against the company: the counts, one document in full and its DANFE. Listing, the XML, the manifestation and the sync stay on `Invoice`.
+
+```go
+received := stackin.NewReceivedInvoices(stackin.WithAPIKey("..."))
+
+stats, err := received.Stats(30)       // 1 to 365 days; 0 lets the API answer for 30
+detail, err := received.Detail(id)     // the id the listing returns: summary, full NF-e, events
+danfe, err := received.Pdf(id)         // raw bytes
+os.WriteFile("danfe.pdf", danfe, 0o644)
+```
+
+`Pdf` is an `*APIError` 404 until the full document arrived, and a `*PaymentRequiredError` on 402. `WithCompany` and `ForCompany` work here as on `Invoice`.
+
+## Numbering, NFS-e profile and connected apps
+
+Three reads on `Company`:
+
+```go
+company := stackin.NewCompany(stackin.WithAPIKey("..."))
+
+counters, err := company.DocumentCounters() // the next number per document type and series
+apps, err := company.ConnectedApps()        // apps authorized on the company, scopes and expiry
+profile, err := company.NFSeProfile(stackin.NFSeProfileQuery{
+	ServiceCode:    "1.07",                   // defaults to the company's own
+	CompetenceDate: time.Now(),               // defaults to today in the company's city
+})
+```
+
+`NFSeProfile` says which NFS-e request fields and company settings the company may fill in the credential's environment. `ConnectedApps` needs `invoice:read` on an OAuth credential.
+
+## Countries, fiscal fields and postal codes
+
+`FiscalReference` also reads the data a company form is built from:
+
+```go
+reference := stackin.NewFiscalReference(stackin.WithAPIKey("..."))
+
+countries, err := reference.Countries()
+states, err := reference.Subdivisions("BR")
+fields, err := reference.FiscalFields("BR")      // what Company.Update takes, with labels and options
+itemFields, err := reference.ItemFields(stackin.NFSE)
+address, err := reference.PostalCode("01310100") // street, neighbourhood, IBGE city code, state
+```
+
+A CEP without 8 digits is an `*APIError` 422 and an unknown one a 404, in which case the address is typed by hand.
+
+## Integrations
+
+`Integrations` reads the platform accounts connected to the company, read only, in the credential's own environment. An OAuth credential needs `integration:read`.
+
+```go
+integrations := stackin.NewIntegrations(stackin.WithAPIKey("..."))
+
+all, err := integrations.List()
+one, err := integrations.Get(id)
+orders, err := integrations.Orders(id, stackin.OrderQuery{Status: "authorized", Page: 1, PerPage: 50}) // most recently updated first
+requests, err := integrations.DataRequests(id) // personal-data requests, newest first
+```
+
+An id the company does not have is an `*APIError` 404. `WithCompany` and `ForCompany` work here as on `Invoice`.
+
+## The user behind an OAuth token
+
+`Me` reads the person who approved an OAuth token: their profile, the account they bill on and their notifications. An API key belongs to a company, not a person, so every call here answers an `*APIError` 403 whose `Detail` carries `user_required`.
+
+```go
+me := stackin.NewMe(stackin.WithAPIKey("<OAuth access token>"))
+
+profile, err := me.Profile()           // id, e-mail, name, language
+account, err := me.Account()           // account, balance and the covered companies
+usage, err := me.Usage()
+details, err := me.UsageDetails()      // by company and day
+plans, err := me.Plans()
+packs, err := me.CreditPacks()
+ledger, err := me.CreditTransactions(stackin.CreditQuery{Type: "purchase", PageQuery: stackin.PageQuery{Limit: 20}})
+
+inbox, err := me.Notifications(stackin.NotificationQuery{Limit: 20}) // unread first
+err = me.MarkNotificationRead(id)
+err = me.MarkAllNotificationsRead()
+```
+
+The scopes are `account:read` (`Profile`, `Account`), `billing:read` (usage, plans, ledger, credit packs) and `notifications`. Only the companies the token was granted are counted and listed.
+
 ## Several companies on one credential
 
 An API key is one company and needs nothing here: with no company set, requests are exactly what they were before. A credential authorized for several companies (an OAuth connection) has to say which one each call acts on, by the company id or its CNPJ (punctuation is ignored). It goes out as the `X-Stackin-Company` header on every request, lookups included.
