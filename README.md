@@ -727,6 +727,20 @@ stackin.NewInvoice(stackin.WithAPIKey("...")).Issue(stackin.IssueRequest{
 - On `Issue`, a line with `ItemID` may leave `Description` empty: it is left out of the request and the catalog fills it, with `Unit`, `Barcode`, `NCM`, `CFOP`, `CEST`, `Tax`, `ServiceCode`, `TaxRetained` and the price (when neither `Amount` nor `UnitPrice` is set). A field set on the line wins. With `ItemID`, the SDK does not default `Unit` to `UN`, sends `tax_retained` only when `TaxRetained` is set (it is a `*bool`, so `ptr(false)` turns off a retention the item has) and does not require `NCM`/`CFOP` locally on an NF-e: the API checks the filled line. An item whose tax situation needs an ICMS base and rate is refused (`*ItemTaxRequiredError`) unless the line sends its own `Tax`.
 - Reading needs `invoice:read`; creating, editing and deactivating need `invoice:issue`. `WithCompany` and `ForCompany` work here as on `Invoice`. Responses are plain maps, as on `Clients`.
 
+## XML of an issued document
+
+`XML` returns the authorized XML of a document this company issued, as text: an NF-e's `nfeProc` (the signed NF-e with the SEFAZ's `protNFe`) when that answer was kept, else the signed NF-e; an NFS-e as the national ADN returned it. It reads what the API stored and does not call the authorizer.
+
+```go
+xml, err := client.XML(accessKey, stackin.NFE)
+if err != nil {
+    log.Fatal(err)
+}
+os.WriteFile(accessKey+".xml", []byte(xml), 0o644)
+```
+
+A key this company has no document for is an `*APIError` 404. Like `Pdf`, it takes the `DocumentType`, which the route requires.
+
 ## Several companies on one credential
 
 An API key is one company and needs nothing here: with no company set, requests are exactly what they were before. A credential authorized for several companies (an OAuth connection) has to say which one each call acts on, by the company id or its CNPJ (punctuation is ignored). It goes out as the `X-Stackin-Company` header on every request, lookups included.

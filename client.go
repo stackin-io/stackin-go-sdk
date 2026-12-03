@@ -883,6 +883,24 @@ func (inv *Invoice) Pdf(accessKey string, documentType DocumentType) ([]byte, er
 	return inv.send(http.MethodGet, "/invoices/"+accessKey+"/pdf", nil, params)
 }
 
+// XML returns the authorized XML of a document this company issued, as
+// text: an NF-e's nfeProc (the signed NF-e with the SEFAZ's protNFe) when
+// that answer was kept, else the signed NF-e; an NFS-e as the national ADN
+// returned it. It reads what the API stored and does not call the
+// authorizer. A key this company has no document for is an *APIError 404.
+func (inv *Invoice) XML(accessKey string, documentType DocumentType) (string, error) {
+	key, err := segment(accessKey)
+	if err != nil {
+		return "", err
+	}
+	params := url.Values{"document_type": {string(documentType)}}
+	raw, err := inv.send(http.MethodGet, "/invoices/"+key+"/xml", nil, params)
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
+}
+
 // ReceivedXML returns the full XML (procNFe) of a received document as raw
 // bytes. A document held only as a summary answers 409 with code
 // RECEIVED_XML_NOT_AVAILABLE until it is manifested; 402 is a
