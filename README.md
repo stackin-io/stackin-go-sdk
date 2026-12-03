@@ -756,6 +756,23 @@ os.WriteFile("danfe.pdf", danfe, 0o644)
 
 `Pdf` is an `*APIError` 404 until the full document arrived, and a `*PaymentRequiredError` on 402. `WithCompany` and `ForCompany` work here as on `Invoice`.
 
+## Numbering, NFS-e profile and connected apps
+
+Three reads on `Company`:
+
+```go
+company := stackin.NewCompany(stackin.WithAPIKey("..."))
+
+counters, err := company.DocumentCounters() // the next number per document type and series
+apps, err := company.ConnectedApps()        // apps authorized on the company, scopes and expiry
+profile, err := company.NFSeProfile(stackin.NFSeProfileQuery{
+	ServiceCode:    "1.07",                   // defaults to the company's own
+	CompetenceDate: time.Now(),               // defaults to today in the company's city
+})
+```
+
+`NFSeProfile` says which NFS-e request fields and company settings the company may fill in the credential's environment. `ConnectedApps` needs `invoice:read` on an OAuth credential.
+
 ## Several companies on one credential
 
 An API key is one company and needs nothing here: with no company set, requests are exactly what they were before. A credential authorized for several companies (an OAuth connection) has to say which one each call acts on, by the company id or its CNPJ (punctuation is ignored). It goes out as the `X-Stackin-Company` header on every request, lookups included.

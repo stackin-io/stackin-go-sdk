@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stackin-io/stackin-go-sdk/br"
 )
@@ -249,4 +251,50 @@ func allDigits(value string, length int) bool {
 		}
 	}
 	return true
+}
+
+// NFSeProfileQuery picks what the NFS-e profile is read for. Both fields
+// are optional.
+type NFSeProfileQuery struct {
+	// ServiceCode is the cTribNac, six digits or 1.07 / 01.07.00. The API
+	// defaults to the company's own.
+	ServiceCode string
+	// CompetenceDate is the day sent as competence_date. The API defaults
+	// to today in the company's city. Omitted when zero.
+	CompetenceDate time.Time
+}
+
+// NFSeProfile says which NFS-e request fields and company settings this
+// company may fill in the credential's environment, from the checks an
+// issuance runs.
+func (c *Company) NFSeProfile(query NFSeProfileQuery) (map[string]any, error) {
+	params := url.Values{}
+	if query.ServiceCode != "" {
+		params.Set("service_code", query.ServiceCode)
+	}
+	if !query.CompetenceDate.IsZero() {
+		params.Set("competence_date", query.CompetenceDate.Format("2006-01-02"))
+	}
+	return c.request(http.MethodGet, "/company/nfse-profile", nil, params)
+}
+
+// DocumentCounters says where the automatic numbering stands, per document
+// type and series: the number the next document will take.
+func (c *Company) DocumentCounters() ([]map[string]any, error) {
+	raw, err := c.send(http.MethodGet, "/company/document-counters", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return decodeRows(raw)
+}
+
+// ConnectedApps lists the apps authorized on this company in the
+// credential's environment, with their scopes and expiry. Who approved each
+// is dashboard-only. An OAuth credential needs invoice:read.
+func (c *Company) ConnectedApps() ([]map[string]any, error) {
+	raw, err := c.send(http.MethodGet, "/company/connected-apps", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return decodeRows(raw)
 }
