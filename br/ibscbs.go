@@ -305,24 +305,32 @@ func (c CondominiumCharge) body(path string) (map[string]any, error) {
 	w.requiredChoice("type", c.Type, "01", "02", "03", "04", "05", "99")
 	w.text("description", c.Description, 1, 150)
 	w.requiredDecimal("amount", c.Amount, money)
+
 	if len(c.Details) > 20 {
 		w.fail("details", "takes 1 to 20 entries")
 	}
+
 	if len(c.Details) > 0 {
 		list := make([]map[string]any, 0, len(c.Details))
+
 		for i, detail := range c.Details {
 			body, err := detail.body(fmt.Sprintf("%s[%d]", w.at("details"), i))
+
 			if err != nil {
 				w.err = firstError(w.err, err)
 				break
 			}
+
 			list = append(list, body)
 		}
+
 		w.out["details"] = list
 	}
+
 	if (strings.TrimSpace(c.Type) == "99") != has(c.Description) {
 		w.failWhole("takes description with type 99 only, and type 99 needs it")
 	}
+
 	return w.result()
 }
 
@@ -354,34 +362,47 @@ type Condominium struct {
 func (c Condominium) body(path string) (map[string]any, error) {
 	w := newWire(path)
 	w.requiredDay("original_due_date", c.OriginalDueDate)
+
 	if len(c.Charges) < 1 || len(c.Charges) > 20 {
 		w.fail("charges", "takes 1 to 20 entries")
 	}
+
 	charges := make([]map[string]any, 0, len(c.Charges))
+
 	for i, charge := range c.Charges {
 		body, err := charge.body(fmt.Sprintf("%s[%d]", w.at("charges"), i))
+
 		if err != nil {
 			w.err = firstError(w.err, err)
 			break
 		}
+
 		charges = append(charges, body)
 	}
+
 	w.out["charges"] = charges
+
 	if c.Discounts != nil && (len(c.Discounts) < 1 || len(c.Discounts) > 10) {
 		w.fail("discounts", "takes 1 to 10 entries")
 	}
+
 	if len(c.Discounts) > 0 {
 		list := make([]map[string]any, 0, len(c.Discounts))
+
 		for i, discount := range c.Discounts {
 			body, err := discount.body(fmt.Sprintf("%s[%d]", w.at("discounts"), i))
+
 			if err != nil {
 				w.err = firstError(w.err, err)
 				break
 			}
+
 			list = append(list, body)
 		}
+
 		w.out["discounts"] = list
 	}
+
 	return w.result()
 }
 
