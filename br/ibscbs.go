@@ -14,6 +14,8 @@ var (
 	digits6           = regexp.MustCompile(`^\d{6}$`)
 	digits2           = regexp.MustCompile(`^\d{2}$`)
 	cibPattern        = regexp.MustCompile(`^[0-9A-Z]{8}$`)
+
+	condominiumDetailType = regexp.MustCompile(`^(0[0-2][0-9]|03[0-6]|999)$`)
 )
 
 // IbsCbsGovernment is tpOper and tpEnteGov: OperationType "1" to "5" and
@@ -270,7 +272,135 @@ func (d IbsCbsDeferral) body(path string) (map[string]any, error) {
 	return w.result()
 }
 
-func (g IbsCbs) nfseGroups(path string) (map[string]any, error) {
+// CondominiumChargeDetail is gDetCobranca: Type is 001 to 036 or 999, and
+// Description goes with 999 only.
+type CondominiumChargeDetail struct {
+	Type        string
+	Description string
+	Amount      float64
+}
+
+func (d CondominiumChargeDetail) body(path string) (map[string]any, error) {
+	w := newWire(path)
+	w.requiredPattern("type", d.Type, condominiumDetailType, "001 to 036 or 999")
+	w.text("description", d.Description, 1, 150)
+	w.requiredDecimal("amount", d.Amount, money)
+	if (strings.TrimSpace(d.Type) == "999") != has(d.Description) {
+		w.failWhole("takes description with type 999 only, and type 999 needs it")
+	}
+	return w.result()
+}
+
+// CondominiumCharge is gCobranca: Type is "01" to "05" or "99", and
+// Description goes with "99". Details are 1 to 20.
+type CondominiumCharge struct {
+	Type        string
+	Description string
+	Amount      float64
+	Details     []CondominiumChargeDetail
+}
+
+func (c CondominiumCharge) body(path string) (map[string]any, error) {
+	w := newWire(path)
+	w.requiredChoice("type", c.Type, "01", "02", "03", "04", "05", "99")
+	w.text("description", c.Description, 1, 150)
+	w.requiredDecimal("amount", c.Amount, money)
+	if len(c.Details) > 20 {
+		w.fail("details", "takes 1 to 20 entries")
+	}
+	if len(c.Details) > 0 {
+		list := make([]map[string]any, 0, len(c.Details))
+		for i, detail := range c.Details {
+			body, err := detail.body(fmt.Sprintf("%s[%d]", w.at("details"), i))
+			if err != nil {
+				w.err = firstError(w.err, err)
+				break
+			}
+			list = append(list, body)
+		}
+		w.out["details"] = list
+	}
+	if (strings.TrimSpace(c.Type) == "99") != has(c.Description) {
+		w.failWhole("takes description with type 99 only, and type 99 needs it")
+	}
+	return w.result()
+}
+
+// CondominiumDiscount is gDesconto: Type "1" is unconditional and "2"
+// conditional; Description is required.
+type CondominiumDiscount struct {
+	Type        string
+	Amount      float64
+	Description string
+}
+
+func (d CondominiumDiscount) body(path string) (map[string]any, error) {
+	w := newWire(path)
+	w.requiredChoice("type", d.Type, "1", "2")
+	w.requiredDecimal("amount", d.Amount, money)
+	w.required("description", d.Description, 1, 150)
+	return w.result()
+}
+
+// Condominium is the condominios group of an NFS-e line with cTribNac 99.05,
+// read by the homologation layout (NT 009) only. Charges are 1 to 20 and
+// Discounts 1 to 10; their totals are the API's to check.
+type Condominium struct {
+	OriginalDueDate time.Time
+	Charges         []CondominiumCharge
+	Discounts       []CondominiumDiscount
+}
+
+func (c Condominium) body(path string) (map[string]any, error) {
+	w := newWire(path)
+	w.requiredDay("original_due_date", c.OriginalDueDate)
+	if len(c.Charges) < 1 || len(c.Charges) > 20 {
+		w.fail("charges", "takes 1 to 20 entries")
+	}
+	charges := make([]map[string]any, 0, len(c.Charges))
+	for i, charge := range c.Charges {
+		body, err := charge.body(fmt.Sprintf("%s[%d]", w.at("charges"), i))
+		if err != nil {
+			w.err = firstError(w.err, err)
+			break
+		}
+		charges = append(charges, body)
+	}
+	w.out["charges"] = charges
+	if c.Discounts != nil && (len(c.Discounts) < 1 || len(c.Discounts) > 10) {
+		w.fail("discounts", "takes 1 to 10 entries")
+	}
+	if len(c.Discounts) > 0 {
+		list := make([]map[string]any, 0, len(c.Discounts))
+		for i, discount := range c.Discounts {
+			body, err := discount.body(fmt.Sprintf("%s[%d]", w.at("discounts"), i))
+			if err != nil {
+				w.err = firstError(w.err, err)
+				break
+			}
+			list = append(list, body)
+		}
+		w.out["discounts"] = list
+	}
+	return w.result()
+}
+
+// IbsCbsSimplesNational is gTribSN, NF-e only: the IBS and CBS a Simples
+// Nacional issuer pays inside the regime, in percent. IbsRate is a pointer
+// because the API requires it for some issuers and refuses it for others.
+type IbsCbsSimplesNational struct {
+	IbsRate *float64
+	CbsRate float64
+}
+
+func (s IbsCbsSimplesNational) body(path string) (map[string]any, error) {
+	w := newWire(path)
+	w.number("ibs_rate", s.IbsRate, percentOnly)
+	w.requiredNumber("cbs_rate", s.CbsRate, percentOnly)
+	return w.result()
+}
+
+func (g IbsCbs) groupsBody(path string) (map[string]any, error) {
 	w := newWire(path)
 	w.flag("personal_use", g.PersonalUse)
 	if g.PresumedCredit != nil {
@@ -315,6 +445,8 @@ func (g IbsCbs) nfseGroups(path string) (map[string]any, error) {
 		{"real_estate", g.RealEstate != nil, func(p string) (map[string]any, error) { return g.RealEstate.body(p) }},
 		{"regular_taxation", g.RegularTaxation != nil, func(p string) (map[string]any, error) { return g.RegularTaxation.body(p) }},
 		{"deferral", g.Deferral != nil, func(p string) (map[string]any, error) { return g.Deferral.body(p) }},
+		{"condominium", g.Condominium != nil, func(p string) (map[string]any, error) { return g.Condominium.body(p) }},
+		{"simples_national", g.SimplesNational != nil, func(p string) (map[string]any, error) { return g.SimplesNational.body(p) }},
 	}
 	for _, group := range groups {
 		if group.set {

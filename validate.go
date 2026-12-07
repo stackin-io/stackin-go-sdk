@@ -2,6 +2,7 @@ package stackin
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -52,6 +53,9 @@ func validateProduct(p br.Product) error {
 			return errors.New("recopi_number has invalid check digits")
 		}
 	}
+	if err := validateReformProduct(p); err != nil {
+		return err
+	}
 	if p.Fuel != nil {
 		if err := validateFuel(*p.Fuel, p.ExtraGroups); err != nil {
 			return err
@@ -72,6 +76,34 @@ func validateProduct(p br.Product) error {
 	if p.IbsCbs != nil {
 		if err := p.IbsCbs.Validate("product.br.ibs_cbs"); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+func validateReformProduct(p br.Product) error {
+	if p.SimplesActivity != nil {
+		switch *p.SimplesActivity {
+		case "01", "02", "03", "04", "90":
+		default:
+			return fmt.Errorf("simples_activity must be 01, 02, 03, 04 or 90, not %q", *p.SimplesActivity)
+		}
+	}
+	if (p.NetUnitPrice == nil) != (p.NetAmount == nil) {
+		return errors.New("net_unit_price and net_amount go together: send both or neither")
+	}
+	if p.NetUnitPrice != nil && *p.NetUnitPrice < 0 {
+		return errors.New("net_unit_price can't be negative")
+	}
+	if p.NetAmount != nil && *p.NetAmount < 0 {
+		return errors.New("net_amount can't be negative")
+	}
+	if doc := p.ReferencedDocument; doc != nil {
+		if !nfeAccessKeyPattern.MatchString(doc.AccessKey) {
+			return errors.New("referenced_document.access_key must be the 44-character access key of the document")
+		}
+		if doc.ItemNumber != nil && (*doc.ItemNumber < 1 || *doc.ItemNumber > 990) {
+			return errors.New("referenced_document.item_number must be 1 to 990")
 		}
 	}
 	return nil

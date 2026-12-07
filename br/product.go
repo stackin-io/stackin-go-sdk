@@ -37,6 +37,9 @@ type IbsCbs struct {
 	RegularTaxation *IbsCbsRegularTaxation
 	Deferral        *IbsCbsDeferral
 	PresumedCredit  *string
+	Condominium     *Condominium
+
+	SimplesNational *IbsCbsSimplesNational
 }
 
 func (g IbsCbs) toMap() map[string]any {
@@ -51,7 +54,7 @@ func (g IbsCbs) toMap() map[string]any {
 	setIfNotNil(data, "base", g.Base)
 	setIfNotNil(data, "reduction_ibs", g.ReductionIbs)
 	setIfNotNil(data, "reduction_cbs", g.ReductionCbs)
-	extras, _ := g.nfseGroups("product.br.ibs_cbs")
+	extras, _ := g.groupsBody("product.br.ibs_cbs")
 	for key, value := range extras {
 		data[key] = value
 	}
@@ -61,7 +64,7 @@ func (g IbsCbs) toMap() map[string]any {
 // Validate checks the NFS-e groups of the IBS/CBS group against the shape
 // rules the API enforces, naming the path of the first one it breaks.
 func (g IbsCbs) Validate(path string) error {
-	_, err := g.nfseGroups(path)
+	_, err := g.groupsBody(path)
 	return err
 }
 
@@ -99,6 +102,14 @@ func (f Fuel) toMap() map[string]any {
 	return data
 }
 
+// ReferencedDocument is det/DFeReferenciado, NF-e only: the item of another
+// document the line refers to. AccessKey is the 44-character key and
+// ItemNumber the line, 1 to 990.
+type ReferencedDocument struct {
+	AccessKey  string `json:"access_key"`
+	ItemNumber *int   `json:"item_number,omitempty"`
+}
+
 type Product struct {
 	// ItemID names a catalog item of the company (see stackin.Items). With
 	// it, Description is optional and the item fills whatever the line
@@ -127,6 +138,14 @@ type Product struct {
 	// pointer so a real 0 can be sent.
 	NetWeight   *float64
 	GrossWeight *float64
+
+	// SimplesActivity is cAtivSN ("01", "02", "03", "04" or "90"). NetUnitPrice
+	// and NetAmount are vUnComLiq and vProdLiq and go together. All NF-e
+	// only; the API refuses them in production before 2026-12-14.
+	SimplesActivity    *string
+	NetUnitPrice       *float64
+	NetAmount          *float64
+	ReferencedDocument *ReferencedDocument
 
 	NCM                        *string
 	CFOP                       *string
@@ -204,6 +223,12 @@ func (p Product) ToDict() map[string]any {
 	setIfNotNil(br, "ex_tipi", p.ExTipi)
 	setIfNotNil(br, "import_content_control_number", p.ImportContentControlNumber)
 	setIfNotNil(br, "recopi_number", p.RecopiNumber)
+	setIfNotNil(br, "simples_activity", p.SimplesActivity)
+	setIfNotNil(br, "net_unit_price", p.NetUnitPrice)
+	setIfNotNil(br, "net_amount", p.NetAmount)
+	if p.ReferencedDocument != nil {
+		br["referenced_document"] = p.ReferencedDocument
+	}
 	if p.Tax != nil {
 		br["tax"] = p.Tax.ToDict()
 	}
