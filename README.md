@@ -228,6 +228,29 @@ inv.Issue(stackin.IssueRequest{ /* ... */
 })
 ```
 
+NF-e reform fields (all optional, NF-e only, left out when unset). On the request: `SupplyPlaceIndicator` (cIndOp, 6 digits), `AdvancePaymentKeys` (1 to 99 NF-e access keys, none twice), `IssuerIbsCbsRegime` (`"1"` to `"4"`), `IssuerSuframaRegistration` (8 or 9 digits) and `PaymentLinks` (1 to 99 `PaymentLink`: `TransactionID` of 2 to 35 characters and unique, a two-digit `Method`, `ReceiverTaxID` and `PspTaxIDRoot`). On a line (`br.Product`): `SimplesActivity` (`"01"`, `"02"`, `"03"`, `"04"` or `"90"`), `NetUnitPrice` and `NetAmount` (sent together), `ReferencedDocument` (`AccessKey` of 44 characters and an optional `ItemNumber` from 1 to 990) and, on `IbsCbs`, `SimplesNational` (`CbsRate` and an optional `IbsRate`, in percent; send it without the three rates for a CRT 1 issuer with no regular regime). `IssuerIbsCbsRegime`, `PaymentLinks`, `SimplesActivity`, `NetUnitPrice`, `NetAmount` and `SimplesNational` are refused by the API in production before 2026-12-14 with `FIELD_NOT_IN_PRODUCTION_YET`; homologation takes them now. The SDK checks the shapes above; which issuer takes which value (CRT, regime, the rate table), the access-key check digits, the CNPJ check digits and the `net_amount` arithmetic are the API's. `SaleTermsOf(detail)` reads the five request fields back.
+
+```go
+inv.Issue(stackin.IssueRequest{ /* ... */
+	SupplyPlaceIndicator: "010101",
+	IssuerIbsCbsRegime:   "2",
+	PaymentLinks: []stackin.PaymentLink{{
+		TransactionID: "TX-001", Method: "17", ReceiverTaxID: "11222333000181", PspTaxIDRoot: "11222333",
+	}},
+	Items: []br.Product{{
+		/* ... */
+		SimplesActivity: ptr("01"),
+		NetUnitPrice:    ptr(9.5),
+		NetAmount:       ptr(95.0),
+		IbsCbs: &br.IbsCbs{
+			CST: "000", Classification: "000001",
+			RateState: ptr(0.1), RateCity: ptr(0.0), RateFederal: ptr(0.9),
+			SimplesNational: &br.IbsCbsSimplesNational{IbsRate: ptr(0.1), CbsRate: 0.9},
+		},
+	}},
+})
+```
+
 Catalog items take `NetWeight`, `GrossWeight`, `IbsCbsCST`, `IbsCbsClass` and `NBS` (`ItemFields` and `ItemChanges`). Catalog weights are checked for at least 0 and at most 6 decimal places. `ItemChanges.ClearNetWeight` and `ClearGrossWeight` send null to clear a weight.
 
 `Contingency` — NF-e only: `true` sends the document through the UF's contingency authorizer (SVC-AN or SVC-RS, `tpEmis` 6/7) for when its own is down. Left `false`, nothing is sent:
@@ -279,9 +302,9 @@ for _, row := range found.Suggestions {
 
 All optional, NFS-e only (the API refuses them on an NF-e), and left out of the request when unset. Decimals are `float64` and go out as decimal strings; dates are `time.Time` and go out as `YYYY-MM-DD`.
 
-- On a line (`br.Product`): `NBS`, `ConditionalDiscount` (BRL, above 0), `MunicipalServiceCode` (3 digits; refused for an MEI) and `InternalCode` (up to 20 letters or digits). `IbsCbs` also takes `PersonalUse`, `Government`, `ReferencedNfse`, `Recipient`, `RealEstate`, `MovableGoods`, `RegularTaxation`, `Deferral` and `PresumedCredit`.
+- On a line (`br.Product`): `NBS`, `ConditionalDiscount` (BRL, above 0), `MunicipalServiceCode` (3 digits; refused for an MEI) and `InternalCode` (up to 20 letters or digits). `IbsCbs` also takes `PersonalUse`, `Government`, `ReferencedNfse`, `Recipient`, `RealEstate`, `MovableGoods`, `RegularTaxation`, `Deferral`, `PresumedCredit` and `Condominium` (condominios, for cTribNac 99.05: `OriginalDueDate`, `Charges` with optional `Details`, `Discounts`).
 - On the request: `RecipientMunicipalRegistration` (up to 15 letters or digits, masks dropped), `ForeignIDMissingReason` (1 or 2) and, on `RecipientAddress`, `Complement` and, for a tomador abroad, `CountryISO2`, `PostalCode` and `Province`.
-- `IssueRequest.Nfse` (`*br.NfseDetails`): `ApproximateTaxes`, `CompetenceDate`, `ServiceCityCode` or `ServiceCountryCode`, `Iss`, `Federal`, `Deductions`, `Substitution`, `Construction`, `Event`, `References`, `Provider` (`NfseProvider`: `Caepf` of 14 digits, `Phone`, `Email`), `RecipientCaepf` (14 digits), `Intermediary` and `ForeignTrade`. A deduction document also takes `OtherDfe` (`Key` up to 50 characters, `Description`) as one of its identifications; the API reads it on the homologation layout only.
+- `IssueRequest.Nfse` (`*br.NfseDetails`): `ApproximateTaxes`, `CompetenceDate`, `ServiceCityCode` or `ServiceCountryCode`, `Iss`, `Federal`, `Deductions`, `Substitution`, `Construction`, `Event`, `References`, `Provider` (`NfseProvider`: `Caepf` of 14 digits, `Phone`, `Email`), `RecipientCaepf` (14 digits), `Intermediary` and `ForeignTrade`. `ForeignTrade` also takes `InvoiceNumber`, `InvoiceAmount`, `ImportDuimp`, `ExportDue` and `ExchangeContract`, and `Deductions` takes `ForeignTradeAdjustment` (signed, never 0, only with taxation export, and it may be sent alone). `Condominium`, those `ForeignTrade` fields and `ForeignTradeAdjustment` are for the homologation layout (NT 009) only: production refuses them with `IBS_CBS_FIELD_LAYOUT_UNSUPPORTED`, `FOREIGN_TRADE_FIELD_LAYOUT_UNSUPPORTED` and `DEDUCTIONS_LAYOUT_UNSUPPORTED`. With `TemporaryGoods` 2, `ImportDuimp` stands in for `ImportDeclaration`, and with 3 `ExportDue` stands in for `ExportRegistration`. A deduction document also takes `OtherDfe` (`Key` up to 50 characters, `Description`) as one of its identifications; the API reads it on the homologation layout only.
 
 ```go
 inv.Issue(stackin.IssueRequest{
