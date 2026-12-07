@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.32.0 — 2026-12-07
+
+### Features
+- **invoice:** send the optional NF-e and NFS-e fields of stackin-api#1240 (#77)
+
 ## v0.31.0 — 2026-12-03
 
 ### Features
