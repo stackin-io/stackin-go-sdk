@@ -13,6 +13,13 @@ var (
 	presenceCodes        = codeSet("0", "1", "2", "3", "4", "5", "9")
 	freightModeCodes     = codeSet("0", "1", "2", "3", "4", "9")
 	paymentMethodPattern = regexp.MustCompile(`^\d{2}$`)
+
+	supplyPlacePattern    = regexp.MustCompile(`^\d{6}$`)
+	suframaPattern        = regexp.MustCompile(`^\d{8,9}$`)
+	pspTaxIDRootPattern   = regexp.MustCompile(`^[0-9A-Z]{8}$`)
+	cnpjMaskCharacters    = strings.NewReplacer(" ", "", ".", "", "/", "", "-", "")
+	cnpjCharactersPattern = regexp.MustCompile(`^[0-9A-Za-z]{14}$`)
+	ibsCbsRegimeCodes     = codeSet("1", "2", "3", "4")
 )
 
 func codeSet(codes ...string) map[string]bool {
@@ -152,6 +159,18 @@ func (p *Payment) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// PaymentLink is one gPgtoVinc/gPgto entry, NF-e only: the payment
+// transaction the note is tied to. TransactionID is 2 to 35 characters and
+// unique in the note, Method a two-digit code, ReceiverTaxID the CNPJ of who
+// received the payment and PspTaxIDRoot the first 8 characters of the
+// payment provider's CNPJ.
+type PaymentLink struct {
+	TransactionID string `json:"transaction_id"`
+	Method        string `json:"method"`
+	ReceiverTaxID string `json:"receiver_tax_id"`
+	PspTaxIDRoot  string `json:"psp_tax_id_root"`
+}
+
 // SaleTerms are the NF-e sale terms an invoice was issued with, as the
 // invoice detail returns them. Every field is nil or empty when the
 // issuance did not send it. Change is in BRL.
@@ -161,6 +180,12 @@ type SaleTerms struct {
 	Transport    *Transport    `json:"transport"`
 	Payments     []Payment     `json:"payments"`
 	Change       *float64      `json:"-"`
+
+	SupplyPlaceIndicator      *string       `json:"supply_place_indicator"`
+	AdvancePaymentKeys        []string      `json:"advance_payment_keys"`
+	IssuerIbsCbsRegime        *string       `json:"issuer_ibs_cbs_regime"`
+	IssuerSuframaRegistration *string       `json:"issuer_suframa_registration"`
+	PaymentLinks              []PaymentLink `json:"payment_links"`
 }
 
 func (s *SaleTerms) UnmarshalJSON(data []byte) error {
@@ -288,5 +313,76 @@ func validateTerms(req IssueRequest) error {
 			)}
 		}
 	}
+
+	return validateReformFields(req)
+}
+
+func validateReformFields(req IssueRequest) error {
+	if req.SupplyPlaceIndicator != "" && !supplyPlacePattern.MatchString(req.SupplyPlaceIndicator) {
+		return &InvoiceError{Message: fmt.Sprintf(
+			"supply_place_indicator must be 6 digits, not %q", req.SupplyPlaceIndicator,
+		)}
+	}
+
+	if req.IssuerIbsCbsRegime != "" && !ibsCbsRegimeCodes[req.IssuerIbsCbsRegime] {
+		return &InvoiceError{Message: fmt.Sprintf(
+			"issuer_ibs_cbs_regime must be 1, 2, 3 or 4, not %q", req.IssuerIbsCbsRegime,
+		)}
+	}
+
+	if req.IssuerSuframaRegistration != "" && !suframaPattern.MatchString(req.IssuerSuframaRegistration) {
+		return &InvoiceError{Message: "issuer_suframa_registration must be 8 or 9 digits"}
+	}
+
+	if req.AdvancePaymentKeys != nil && (len(req.AdvancePaymentKeys) < 1 || len(req.AdvancePaymentKeys) > 99) {
+		return &InvoiceError{Message: "advance_payment_keys needs 1 to 99 entries"}
+	}
+
+	seen := map[string]bool{}
+	for i, key := range req.AdvancePaymentKeys {
+		if !nfeAccessKeyPattern.MatchString(key) {
+			return &InvoiceError{Message: fmt.Sprintf(
+				"advance_payment_keys[%d] must be the 44-character access key of an NF-e", i,
+			)}
+		}
+
+		if seen[key] {
+			return &InvoiceError{Message: "advance_payment_keys has the same key twice"}
+		}
+
+		seen[key] = true
+	}
+
+	if req.PaymentLinks != nil && (len(req.PaymentLinks) < 1 || len(req.PaymentLinks) > 99) {
+		return &InvoiceError{Message: "payment_links needs 1 to 99 entries"}
+	}
+
+	ids := map[string]bool{}
+	for i, link := range req.PaymentLinks {
+		if length := len([]rune(link.TransactionID)); length < 2 || length > 35 {
+			return &InvoiceError{Message: fmt.Sprintf("payment_links[%d].transaction_id must be 2 to 35 characters", i)}
+		}
+
+		if ids[link.TransactionID] {
+			return &InvoiceError{Message: "payment_links has the same transaction_id twice"}
+		}
+
+		ids[link.TransactionID] = true
+
+		if !paymentMethodPattern.MatchString(link.Method) {
+			return &InvoiceError{Message: fmt.Sprintf(
+				"payment_links[%d].method must be a two-digit code, not %q", i, link.Method,
+			)}
+		}
+
+		if !cnpjCharactersPattern.MatchString(cnpjMaskCharacters.Replace(link.ReceiverTaxID)) {
+			return &InvoiceError{Message: fmt.Sprintf("payment_links[%d].receiver_tax_id must be a 14-character CNPJ", i)}
+		}
+
+		if !pspTaxIDRootPattern.MatchString(link.PspTaxIDRoot) {
+			return &InvoiceError{Message: fmt.Sprintf("payment_links[%d].psp_tax_id_root must be 8 digits or capital letters", i)}
+		}
+	}
+
 	return nil
 }

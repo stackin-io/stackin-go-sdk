@@ -258,6 +258,19 @@ type IssueRequest struct {
 	// Omitted when nil.
 	ForeignIDMissingReason *int
 
+	// SupplyPlaceIndicator is cIndOp, 6 digits; the API refuses 010104 and
+	// 010105. AdvancePaymentKeys are the access keys of the NF-e that billed
+	// advance payments this note settles, 1 to 99. IssuerIbsCbsRegime is
+	// tpRegimeIBSCBS, "1" to "4", and PaymentLinks the gPgtoVinc entries, 1
+	// to 99; the API refuses both in production before 2026-12-14.
+	// IssuerSuframaRegistration is ISUFEmit, 8 or 9 digits. NF-e only,
+	// omitted when empty.
+	SupplyPlaceIndicator      string
+	AdvancePaymentKeys        []string
+	IssuerIbsCbsRegime        string
+	IssuerSuframaRegistration string
+	PaymentLinks              []PaymentLink
+
 	// Nfse holds the NFS-e document-level fields beyond the lines. NFS-e
 	// only, omitted when nil.
 	Nfse *br.NfseDetails
@@ -645,6 +658,21 @@ func buildIssuePayload(req IssueRequest) (map[string]any, error) {
 	}
 	if req.Change != nil {
 		payload["change"] = br.DecimalString(*req.Change)
+	}
+	if req.SupplyPlaceIndicator != "" {
+		payload["supply_place_indicator"] = req.SupplyPlaceIndicator
+	}
+	if req.AdvancePaymentKeys != nil {
+		payload["advance_payment_keys"] = req.AdvancePaymentKeys
+	}
+	if req.IssuerIbsCbsRegime != "" {
+		payload["issuer_ibs_cbs_regime"] = req.IssuerIbsCbsRegime
+	}
+	if req.IssuerSuframaRegistration != "" {
+		payload["issuer_suframa_registration"] = req.IssuerSuframaRegistration
+	}
+	if req.PaymentLinks != nil {
+		payload["payment_links"] = req.PaymentLinks
 	}
 	if req.Contingency {
 		payload["contingency"] = true

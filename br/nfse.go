@@ -31,6 +31,11 @@ var (
 	issRate     = bounds{lo: 0, hi: 5, loOpen: true, places: 2}
 	percentOnly = bounds{lo: 0, hi: 100}
 	moneyOnly   = bounds{lo: 0, hi: amountMax}
+	signedMoney = bounds{lo: -amountMax, hi: amountMax, places: 2}
+
+	digits1to20  = regexp.MustCompile(`^[0-9]{1,20}$`)
+	duimpPattern = regexp.MustCompile(`^[0-9A-Z]{15}$`)
+	duePattern   = regexp.MustCompile(`^[0-9A-Z]{14}$`)
 
 	pisCofinsCSTs = []string{
 		"00", "01", "02", "03", "04", "05", "06", "07", "08", "09",
@@ -531,11 +536,14 @@ func (d DeductionDocument) body(path string) (map[string]any, error) {
 
 // Deductions is the ISSQN base deduction or reduction (vDedRed, or
 // vAjusteBC in the homologation layout). Percent and Amount are exclusive;
-// Documents are 1 to 1000. Send at least one of the three.
+// Documents are 1 to 1000. Send at least one of Percent, Amount, Documents
+// and ForeignTradeAdjustment. ForeignTradeAdjustment is signed, never 0, only
+// with taxation export and read by the homologation layout (NT 009) only.
 type Deductions struct {
-	Percent   *float64
-	Amount    *float64
-	Documents []DeductionDocument
+	Percent                *float64
+	Amount                 *float64
+	Documents              []DeductionDocument
+	ForeignTradeAdjustment *float64
 }
 
 func (d Deductions) body(path string) (map[string]any, error) {
@@ -557,11 +565,18 @@ func (d Deductions) body(path string) (map[string]any, error) {
 		}
 		w.out["documents"] = list
 	}
+	if d.ForeignTradeAdjustment != nil {
+		if *d.ForeignTradeAdjustment == 0 {
+			w.fail("foreign_trade_adjustment", "must not be zero")
+		} else {
+			w.decimal("foreign_trade_adjustment", d.ForeignTradeAdjustment, signedMoney)
+		}
+	}
 	switch {
 	case d.Percent != nil && d.Amount != nil:
 		w.failWhole("takes percent or amount, not both")
-	case d.Percent == nil && d.Amount == nil && len(d.Documents) == 0:
-		w.failWhole("needs percent, amount or documents")
+	case d.Percent == nil && d.Amount == nil && len(d.Documents) == 0 && d.ForeignTradeAdjustment == nil:
+		w.failWhole("needs percent, amount, documents or foreign_trade_adjustment")
 	}
 	return w.result()
 }
@@ -685,7 +700,11 @@ func (p NfseProvider) body(path string) (map[string]any, error) {
 // ProviderSupport 1 to 8, RecipientSupport 1 to 26 and TemporaryGoods 1 to
 // 3, where 2 needs ImportDeclaration and 3 needs ExportRegistration.
 // CurrencyCode is the 3-digit BACEN code. ShareWithMdic is sent only when
-// true.
+// true. InvoiceNumber (nFatura, up to 20 digits), InvoiceAmount (vFatura),
+// ImportDuimp (nDUIMP, 15 characters), ExportDue (nDUE, 14 characters) and
+// ExchangeContract (nContCambio, up to 20 digits) are read by the
+// homologation layout (NT 009) only: ImportDuimp can stand in for
+// ImportDeclaration and ExportDue for ExportRegistration.
 type ForeignTrade struct {
 	ServiceMode        int
 	Relationship       *int
@@ -697,6 +716,11 @@ type ForeignTrade struct {
 	ImportDeclaration  string
 	ExportRegistration string
 	ShareWithMdic      bool
+	InvoiceNumber      string
+	InvoiceAmount      *float64
+	ImportDuimp        string
+	ExportDue          string
+	ExchangeContract   string
 }
 
 func (t ForeignTrade) body(path string) (map[string]any, error) {
@@ -717,13 +741,19 @@ func (t ForeignTrade) body(path string) (map[string]any, error) {
 	w.requiredInteger("temporary_goods", t.TemporaryGoods, 1, 2, 3)
 	w.text("import_declaration", t.ImportDeclaration, 1, 12)
 	w.text("export_registration", t.ExportRegistration, 1, 12)
+	w.pattern("invoice_number", t.InvoiceNumber, digits1to20, "1 to 20 digits")
+	w.decimal("invoice_amount", t.InvoiceAmount, money)
+	w.pattern("import_duimp", t.ImportDuimp, duimpPattern, "15 characters, digits or capital letters")
+	w.pattern("export_due", t.ExportDue, duePattern, "14 characters, digits or capital letters")
+	w.pattern("exchange_contract", t.ExchangeContract, digits1to20, "1 to 20 digits")
+	declared := has(t.ImportDeclaration) || has(t.ExportRegistration) || has(t.ImportDuimp) || has(t.ExportDue)
 	switch {
-	case t.TemporaryGoods == 1 && (has(t.ImportDeclaration) || has(t.ExportRegistration)):
-		w.failWhole("temporary_goods 1 takes no import_declaration or export_registration")
-	case t.TemporaryGoods == 2 && !has(t.ImportDeclaration):
-		w.failWhole("temporary_goods 2 needs import_declaration")
-	case t.TemporaryGoods == 3 && !has(t.ExportRegistration):
-		w.failWhole("temporary_goods 3 needs export_registration")
+	case t.TemporaryGoods == 1 && declared:
+		w.failWhole("temporary_goods 1 takes no import_declaration, export_registration, import_duimp or export_due")
+	case t.TemporaryGoods == 2 && !has(t.ImportDeclaration) && !has(t.ImportDuimp):
+		w.failWhole("temporary_goods 2 needs import_declaration or import_duimp")
+	case t.TemporaryGoods == 3 && !has(t.ExportRegistration) && !has(t.ExportDue):
+		w.failWhole("temporary_goods 3 needs export_registration or export_due")
 	}
 	if t.ShareWithMdic {
 		w.out["share_with_mdic"] = true

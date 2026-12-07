@@ -241,7 +241,7 @@ func TestNfseRefusalsNeverReachTheNetwork(t *testing.T) {
 		},
 		"deductions empty": {
 			br.NfseDetails{Deductions: &br.Deductions{}},
-			"needs percent, amount or documents",
+			"needs percent, amount, documents or foreign_trade_adjustment",
 		},
 		"deductions both": {
 			br.NfseDetails{Deductions: &br.Deductions{Percent: ptrOf(1.0), Amount: ptrOf(1.0)}},
