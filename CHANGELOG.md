@@ -3,12 +3,12 @@
 ## v0.32.0 — 2026-12-07
 
 ### Features
-- **invoice:** send the optional NF-e and NFS-e fields of stackin-api#1240 (#77)
+- **invoice:** send the optional NF-e and NFS-e fields (#77)
 
 ## v0.31.0 — 2026-12-03
 
 ### Features
-- **clients:** methods for the public read routes of stackin-api 0.75.0 (#74)
+- **clients:** methods for the public read routes of the API 0.75.0 (#74)
 
 ## v0.30.0 — 2026-12-03
 
@@ -31,7 +31,7 @@
 
 ### CI
 - **publish:** build and publish the release tag, commit nothing back (#61)
-- **publish:** publish when Action Platform deploys a release (#61)
+- **publish:** publish when a release is deployed (#61)
 
 ### Chores
 - **platform:** declare scopes and the deploy targets the platform observes
@@ -104,7 +104,7 @@
 ## v0.22.1 — 2026-11-22
 
 ### Docs
-- **readme:** client email and phone are written into the fiscal document (stackin-io/stackin-api#661)
+- **readme:** client email and phone are written into the fiscal document
 
 ## v0.22.0 — 2026-11-22
 
@@ -114,27 +114,27 @@
 ## v0.21.0 — 2026-11-22
 
 ### Features
-- **items:** ITEM_TAX_REGIME_MISMATCH error (stackin-io/stackin-api#642)
-- **items:** items catalog resource and item_id on issue (stackin-io/stackin-api#642)
+- **items:** ITEM_TAX_REGIME_MISMATCH error
+- **items:** items catalog resource and item_id on issue
 
 ### Bug Fixes
-- **items:** TaxRetained is a *bool, the unit price goes out as a decimal string (stackin-io/stackin-api#642)
-- **items:** UnitPrice and ISSRetained are pointers so 0 and false can be sent (stackin-io/stackin-api#642)
+- **items:** TaxRetained is a *bool, the unit price goes out as a decimal string
+- **items:** UnitPrice and ISSRetained are pointers so 0 and false can be sent
 
 ### Chores
-- **gitignore:** block certificate, key and .env files (stackin-io/devops#47)
+- **gitignore:** block certificate, key and .env files
 
 ## v0.20.0 — 2026-11-21
 
 ### Features
-- **company:** Update fixes the issuer address and fiscal fields (stackin-api#554)
+- **company:** Update fixes the issuer address and fiscal fields
 
 ### Docs
-- **readme:** fixing the issuer and the new readiness fields (stackin-api#554)
-- **invoice:** readiness by document type, fix_url and suggested fields (stackin-api#554)
+- **readme:** fixing the issuer and the new readiness fields
+- **invoice:** readiness by document type, fix_url and suggested fields
 
 ### Tests
-- **company:** update body, local refusals and API errors (stackin-api#554)
+- **company:** update body, local refusals and API errors
 
 ## v0.19.0 — 2026-11-20
 
@@ -169,15 +169,15 @@
 ## v0.17.0 — 2026-11-17
 
 ### Features
-- **clients:** clients resource and client_id on issue (stackin-io/stackin-api#380)
+- **clients:** clients resource and client_id on issue
 
 ### Docs
-- **readme:** saved clients section (stackin-io/stackin-api#380)
+- **readme:** saved clients section
 
 ## v0.16.0 — 2026-11-17
 
 ### Features
-- **br:** add IBS/CBS rate reductions to the item group (stackin-io/stackin-api#326)
+- **br:** add IBS/CBS rate reductions to the item group
 
 ## v0.15.0 — 2026-11-16
 
@@ -236,7 +236,7 @@
 
 ### Chores
 - ignore .DS_Store
-- **platform:** install action-platform
+- **platform:** add project manifest
 
 # Changelog — stackin (Go SDK)
 
