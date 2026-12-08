@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.32.1 — 2026-12-08
+
+### Docs
+- improve search discoverability of the go SDK (#82)
+
+### Chores
+- remove internal references (#80)
+
 ## v0.32.0 — 2026-12-07
 
 ### Features
