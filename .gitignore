@@ -32,7 +32,7 @@ go.work.sum
 # .vscode/
 .DS_Store
 
-# Certificates, private keys and env files (stackin-io/devops#47).
+# Certificates, private keys and env files.
 # A1 certificates (.pfx/.p12) and private keys must never be committed:
 # a pushed secret is leaked for good, history rewrites don't undo it.
 *.pfx
