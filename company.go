@@ -46,6 +46,22 @@ type CompanyUpdate struct {
 	// *APIError 403, even when the address in the same call would pass.
 	FiscalFields          *FiscalFields
 	BlockActivityMismatch *bool
+	// ReceivedSyncEnabled is the owner's alone too. False stops every read
+	// of received NF-e: nothing new is stored or billed, and the notes
+	// already received stay listed. True resumes from where it stopped.
+	ReceivedSyncEnabled *bool
+}
+
+const maxDocumentNumber = 999_999_999
+
+// DocumentCounterUpdate is what SetDocumentCounter stores.
+type DocumentCounterUpdate struct {
+	DocumentType DocumentType
+	// Series has 1 to 3 characters. Empty means "1".
+	Series string
+	// NextNumber is 1 to 999999999. It replaces the current number, higher
+	// or lower.
+	NextNumber int
 }
 
 // CompanyAddress is the issuer address Update may fix. There is no
@@ -90,7 +106,9 @@ type FiscalFields struct {
 	// 100. IssRate is the ISSQN rate in percent, above 0 and at most 5.
 	// MunicipalRegistration is the provider's inscrição municipal, up to 15
 	// letters or digits. SpecialTaxRegime is regEspTrib: 0, 1, 2, 3, 4, 5, 6
-	// or 9.
+	// or 9. NFSeRecipientCPFAddress is "1" to send the address of a
+	// recipient identified by CPF on the NFS-e (the default) and "0" to
+	// leave it out.
 	ApproximateTaxSimplesPercent   *string `json:"approximate_tax_simples_percent,omitempty"`
 	ApproximateTaxFederalPercent   *string `json:"approximate_tax_federal_percent,omitempty"`
 	ApproximateTaxStatePercent     *string `json:"approximate_tax_state_percent,omitempty"`
@@ -98,6 +116,7 @@ type FiscalFields struct {
 	IssRate                        *string `json:"iss_rate,omitempty"`
 	MunicipalRegistration          *string `json:"municipal_registration,omitempty"`
 	SpecialTaxRegime               *string `json:"special_tax_regime,omitempty"`
+	NFSeRecipientCPFAddress        *string `json:"nfse_recipient_cpf_address,omitempty"`
 }
 
 // Update fixes the issuer's address and, for the owner, its fiscal
@@ -131,6 +150,11 @@ func (c *Company) Update(update CompanyUpdate) (map[string]any, error) {
 	if update.BlockActivityMismatch != nil {
 		payload["block_activity_mismatch"] = *update.BlockActivityMismatch
 	}
+
+	if update.ReceivedSyncEnabled != nil {
+		payload["received_sync_enabled"] = *update.ReceivedSyncEnabled
+	}
+
 	return c.request(http.MethodPatch, "/company", payload, nil)
 }
 
@@ -214,6 +238,16 @@ func (f *FiscalFields) body() (map[string]string, error) {
 		}
 		out["special_tax_regime"] = regime
 	}
+
+	if f.NFSeRecipientCPFAddress != nil {
+		choice := strings.TrimSpace(*f.NFSeRecipientCPFAddress)
+		if choice != "" && choice != "0" && choice != "1" {
+			return nil, &InvoiceError{Message: "nfse_recipient_cpf_address must be 1, 0 or empty"}
+		}
+
+		out["nfse_recipient_cpf_address"] = choice
+	}
+
 	return out, nil
 }
 
@@ -286,6 +320,40 @@ func (c *Company) DocumentCounters() ([]map[string]any, error) {
 		return nil, err
 	}
 	return decodeRows(raw)
+}
+
+// SetDocumentCounter sets the number the next document of a type and series
+// will take, for a company whose numbers were already used elsewhere, and
+// answers the counter as stored.
+//
+// The number is not checked against the authority, and the counter is shared
+// by homologation and production. It is the company owner's alone: anyone
+// else gets an *APIError 403. An OAuth credential needs company:write.
+func (c *Company) SetDocumentCounter(counter DocumentCounterUpdate) (map[string]any, error) {
+	if counter.DocumentType != NFE && counter.DocumentType != NFSE {
+		return nil, &InvoiceError{Message: "document_type must be nfe or nfse"}
+	}
+
+	series := counter.Series
+	if series == "" {
+		series = "1"
+	}
+
+	if len([]rune(series)) > 3 {
+		return nil, &InvoiceError{Message: "series must have 1 to 3 characters"}
+	}
+
+	if counter.NextNumber < 1 || counter.NextNumber > maxDocumentNumber {
+		return nil, &InvoiceError{Message: fmt.Sprintf("next_number must be from 1 to %d", maxDocumentNumber)}
+	}
+
+	payload := map[string]any{
+		"document_type": counter.DocumentType,
+		"series":        series,
+		"next_number":   counter.NextNumber,
+	}
+
+	return c.request(http.MethodPut, "/company/document-counters", payload, nil)
 }
 
 // ConnectedApps lists the apps authorized on this company in the
