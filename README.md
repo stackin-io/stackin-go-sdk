@@ -523,6 +523,21 @@ block := true
 company.Update(stackin.CompanyUpdate{BlockActivityMismatch: &block})
 ```
 
+Two more settings are the owner's alone:
+
+```go
+sync := false
+address := "0"
+company.Update(stackin.CompanyUpdate{
+	// Stop reading received NF-e
+	ReceivedSyncEnabled: &sync,
+	// Leave the address of a recipient identified by CPF out of the NFS-e
+	FiscalFields: &stackin.FiscalFields{NFSeRecipientCPFAddress: &address},
+})
+```
+
+`ReceivedSyncEnabled` false stops every read of received NF-e: nothing new is stored or billed, and the notes already received stay listed. True resumes from where it stopped. `NFSeRecipientCPFAddress` is `"1"` to send the address of a recipient identified by CPF (the default), `"0"` to leave it out and `""` to clear the setting; it is still sent when the recipient withholds the ISS or the IBS/CBS group places the supply at the recipient's address. `Readiness()` answers both as stored: `received_sync_enabled` and `fiscal_fields`.
+
 ## Suggesting a classification
 
 ```go
@@ -797,6 +812,18 @@ profile, err := company.NFSeProfile(stackin.NFSeProfileQuery{
 ```
 
 `NFSeProfile` says which NFS-e request fields and company settings the company may fill in the credential's environment. `ConnectedApps` needs `invoice:read` on an OAuth credential.
+
+When the numbers were already used elsewhere, the owner sets the next one:
+
+```go
+counter, err := company.SetDocumentCounter(stackin.DocumentCounterUpdate{
+	DocumentType: stackin.NFE,
+	Series:       "1",
+	NextNumber:   1501,
+}) // PUT /company/document-counters
+```
+
+`NextNumber` (1 to 999999999) replaces the current one, higher or lower, and is not checked against the authority. `Series` (1 to 3 characters) defaults to `"1"`. The counter is shared by homologation and production. Anyone but the company owner gets an `*APIError` 403, and an OAuth credential needs `company:write`.
 
 ## Countries, fiscal fields and postal codes
 

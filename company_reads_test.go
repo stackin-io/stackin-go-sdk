@@ -74,7 +74,11 @@ func TestCompanyReadsMapTheAPIErrors(t *testing.T) {
 	calls := map[string]func(*Company) error{
 		"nfse-profile":     func(c *Company) error { _, err := c.NFSeProfile(NFSeProfileQuery{}); return err },
 		"document-counter": func(c *Company) error { _, err := c.DocumentCounters(); return err },
-		"connected-apps":   func(c *Company) error { _, err := c.ConnectedApps(); return err },
+		"set-counter": func(c *Company) error {
+			_, err := c.SetDocumentCounter(DocumentCounterUpdate{DocumentType: NFE, NextNumber: 5})
+			return err
+		},
+		"connected-apps": func(c *Company) error { _, err := c.ConnectedApps(); return err },
 	}
 	for name, call := range calls {
 		for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {
