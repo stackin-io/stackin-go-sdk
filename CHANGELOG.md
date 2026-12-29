@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.34.0 — 2026-12-29
+
+### Features
+- **auth:** add OAuth2 refresh-token credential (#92)
+
+### Chores
+- **platform:** restore platform.toml (#88) (#90)
+- **platform:** remove platform.toml (#88) (#89)
+
 ## v0.33.0 — 2026-12-25
 
 ### Features
