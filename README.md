@@ -910,6 +910,30 @@ Three answers come back typed, and none of them is worth repeating unchanged:
 
 Each wraps the `*APIError` it used to be, so `errors.As(err, &apiErr)` keeps working; a plain type assertion to `*APIError` does not match them.
 
+## OAuth2 and token renewal
+
+An OAuth connection hands out an access token that lasts an hour and a refresh token that rotates. `OAuth` keeps both for you: pass it to `WithOAuth` in place of `WithAPIKey` and each request carries the current access token.
+
+```go
+oauth := stackin.NewOAuth("CLIENT_ID", refreshToken,
+	stackin.WithOAuthAccessToken(accessToken),                   // optional
+	stackin.WithOAuthExpiresAt(expiresAt),                       // optional
+	stackin.WithOAuthOnRefresh(func(pair stackin.TokenPair) {
+		save(pair.AccessToken, pair.RefreshToken, pair.ExpiresAt) // persist the new pair
+	}),
+)
+
+client := stackin.NewInvoice(stackin.WithOAuth(oauth))
+```
+
+- The token is renewed through `POST /oauth/token` (`grant_type=refresh_token`, no client secret) when it is missing or expires within 60 seconds. `AccessToken()` returns the current one and `Refresh()` renews it now.
+- A 401 renews the token once and repeats the request once; a second 401 is the usual `*APIError`. A fixed API key is never renewed or repeated.
+- Every refresh rotates the refresh token and the old one stops working, so `WithOAuthOnRefresh` must store the pair it receives; presenting a spent refresh token again revokes the whole chain, except a retry of the same call within 30 seconds.
+- A failed renewal (`invalid_grant`, for one) is an `*APIError` carrying the API's message.
+- Refreshes are serialized by an in-process lock. When several processes share one refresh token, pass a lock that spans them with `WithOAuthLock` (any type with `Acquire()` and `Release()`).
+- `WithOAuthBaseURL` points the refresh at another authorization host; by default it is the client's own host.
+- Printing an `OAuth` or a `TokenPair` never shows a token, and no error message carries one.
+
 ## Looking up a code, or who a CNPJ belongs to
 
 Two more clients, for the tables an issuer reads while filling a document. Neither writes anything.
@@ -991,7 +1015,7 @@ note, err := client.ConsultByDPS(apiErr.DocumentID)
 
 ## Errors
 
-- `*stackin.APIError` — the API responded with a non-2xx status (`StatusCode`, `Detail`) — a 401 here means `api_key` is missing, wrong, or was rotated. Every error above wraps one, and it also carries what the body says about the failure, zero when absent: `Code` (a rule code, an authority `cStat` or `CONNECTION_FAILED`/`OUTCOME_UNKNOWN`), `Field` (the request path of the offending value), `Retryable` (`*bool`, nil when the API did not say), `DocumentID` (the DPS id of an `OUTCOME_UNKNOWN` NFS-e, for `ConsultByDPS`), `SefazRejection`, `Expected` and `Received`. `Detail` is the message, not the raw JSON, when the body has one.
+- `*stackin.APIError` — the API responded with a non-2xx status (`StatusCode`, `Detail`) — a 401 here means `api_key` is missing, wrong, or was rotated (with `OAuth`, the renewed token was refused too). Every error above wraps one, and it also carries what the body says about the failure, zero when absent: `Code` (a rule code, an authority `cStat` or `CONNECTION_FAILED`/`OUTCOME_UNKNOWN`), `Field` (the request path of the offending value), `Retryable` (`*bool`, nil when the API did not say), `DocumentID` (the DPS id of an `OUTCOME_UNKNOWN` NFS-e, for `ConsultByDPS`), `SefazRejection`, `Expected` and `Received`. `Detail` is the message, not the raw JSON, when the body has one.
 - `*stackin.CompanyRequiredError`, `*stackin.CompanyNotInScopeError`, `*stackin.InsufficientPermissionError` — the company or permission answers described under [Several companies on one credential](#several-companies-on-one-credential). Each wraps an `*APIError`.
 - `*stackin.ClientAlreadyExistsError` — 409 `CLIENT_EXISTS`: `Clients.Create` or `Update` with a tax id or foreign id the company already has on another client. `ClientID` names that client. It wraps an `*APIError`.
 - `*stackin.PaymentRequiredError` — any 402: the plan's allowance is spent and neither an overage price nor the account credit covers the call; `Detail` says why. It wraps an `*APIError`.
