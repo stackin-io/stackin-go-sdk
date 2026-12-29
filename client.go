@@ -39,6 +39,9 @@ type transport struct {
 	APIKey  string
 	Timeout time.Duration
 
+	// OAuth, when set, supplies the bearer token in place of APIKey.
+	OAuth *OAuth
+
 	// Country is read by FiscalReference and Taxpayer only. Invoice
 	// embeds it and ignores it: a fiscal document carries its issuer's
 	// country already.
@@ -66,6 +69,13 @@ func WithEnvironment(env Environment) Option {
 
 func WithAPIKey(apiKey string) Option {
 	return func(t *transport) { t.APIKey = apiKey }
+}
+
+// WithOAuth authenticates with a refreshable OAuth credential instead of a
+// fixed key: each request carries the current access token, and a 401 renews
+// it once and retries the request once.
+func WithOAuth(oauth *OAuth) Option {
+	return func(t *transport) { t.OAuth = oauth }
 }
 
 func WithTimeout(timeout time.Duration) Option {
@@ -98,6 +108,11 @@ func newTransport(opts ...Option) transport {
 	}
 	t.BaseURL = strings.TrimRight(t.BaseURL, "/")
 	t.httpClient = &http.Client{Timeout: t.Timeout}
+
+	if t.OAuth != nil {
+		t.OAuth.bind(t.BaseURL, t.httpClient)
+	}
+
 	return t
 }
 
@@ -1025,6 +1040,38 @@ func (inv *transport) send(method, path string, payload any, params url.Values, 
 // for the one route (the items upsert) whose 200 and 201 mean different
 // things.
 func (inv *transport) sendStatus(method, path string, payload any, params url.Values, opts ...RequestOption) ([]byte, int, error) {
+	token, err := inv.bearer()
+	if err != nil {
+		return nil, 0, err
+	}
+
+	raw, status, err := inv.attempt(token, method, path, payload, params, opts...)
+
+	if status != http.StatusUnauthorized || inv.OAuth == nil {
+		return raw, status, err
+	}
+
+	if err := inv.OAuth.refresh(token); err != nil {
+		return nil, status, err
+	}
+
+	token, err = inv.bearer()
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return inv.attempt(token, method, path, payload, params, opts...)
+}
+
+func (inv *transport) bearer() (string, error) {
+	if inv.OAuth != nil {
+		return inv.OAuth.AccessToken()
+	}
+
+	return inv.APIKey, nil
+}
+
+func (inv *transport) attempt(token, method, path string, payload any, params url.Values, opts ...RequestOption) ([]byte, int, error) {
 	var cfg requestConfig
 	for _, opt := range opts {
 		opt(&cfg)
@@ -1051,8 +1098,8 @@ func (inv *transport) sendStatus(method, path string, payload any, params url.Va
 	if payload != nil {
 		httpReq.Header.Set("Content-Type", "application/json")
 	}
-	if inv.APIKey != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+inv.APIKey)
+	if token != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+token)
 	}
 	if cfg.idempotencyKey != "" {
 		httpReq.Header.Set("Idempotency-Key", cfg.idempotencyKey)
