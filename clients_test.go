@@ -267,6 +267,77 @@ func TestClientsDeactivateDeletes(t *testing.T) {
 	}
 }
 
+func TestClientsDeactivateSendsNoPermanentFlag(t *testing.T) {
+	client, seen := newClients(t, http.StatusNoContent, nil)
+
+	if err := client.Deactivate(clientID); err != nil {
+		t.Fatal(err)
+	}
+
+	if query := (*seen)[0].Query; len(query) != 0 {
+		t.Errorf("query %v", query)
+	}
+}
+
+func TestClientsEraseDeletesForGood(t *testing.T) {
+	client, seen := newClients(t, http.StatusNoContent, nil)
+
+	if err := client.Erase(clientID); err != nil {
+		t.Fatal(err)
+	}
+
+	got := (*seen)[0]
+	if got.Method != http.MethodDelete || got.Path != "/api/v1/clients/"+clientID {
+		t.Errorf("%s %s", got.Method, got.Path)
+	}
+	if want := map[string][]string{"permanent": {"true"}}; !reflect.DeepEqual(got.Query, want) {
+		t.Errorf("query %v, want %v", got.Query, want)
+	}
+	if got.Raw != "" {
+		t.Errorf("body %q", got.Raw)
+	}
+}
+
+func TestClientsEraseEscapesTheID(t *testing.T) {
+	client, seen := newClients(t, http.StatusNoContent, nil)
+
+	if err := client.Erase("a/b c"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := (*seen)[0].Path; got != "/api/v1/clients/a%2Fb%20c" {
+		t.Errorf("path %q", got)
+	}
+}
+
+func TestClientsEraseRefusesAnUnusableID(t *testing.T) {
+	client, seen := newClients(t, http.StatusNoContent, nil)
+
+	for _, id := range []string{"", ".", ".."} {
+		if err := client.Erase(id); err == nil {
+			t.Errorf("Erase(%q) did not fail", id)
+		}
+	}
+
+	if len(*seen) != 0 {
+		t.Errorf("sent %d requests", len(*seen))
+	}
+}
+
+func TestClientsEraseNotFoundIsAnAPIError(t *testing.T) {
+	client, _ := newClients(t, http.StatusNotFound, map[string]any{"error": map[string]any{"code": "NOT_FOUND", "message": "client not found"}})
+
+	err := client.Erase(clientID)
+
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("got %T, want *APIError", err)
+	}
+	if apiErr.StatusCode != http.StatusNotFound {
+		t.Errorf("status %d", apiErr.StatusCode)
+	}
+}
+
 func TestClientsReactivatePatchesIsActive(t *testing.T) {
 	reply := map[string]any{"id": clientID, "is_active": true}
 	client, seen := newClients(t, http.StatusOK, reply)
@@ -296,9 +367,10 @@ func TestClientsSendTheCompanyOnEveryCall(t *testing.T) {
 	_, _ = client.Create(ClientFields{Name: "ACME", TaxID: "11222333000181"})
 	_, _ = client.Update(clientID, ClientChanges{Name: text("ACME")})
 	_ = client.Deactivate(clientID)
+	_ = client.Erase(clientID)
 	_, _ = client.Reactivate(clientID)
 
-	if len(*seen) != 6 {
+	if len(*seen) != 7 {
 		t.Fatalf("sent %d requests", len(*seen))
 	}
 	for _, got := range *seen {

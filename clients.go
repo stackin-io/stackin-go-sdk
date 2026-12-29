@@ -12,7 +12,7 @@ import (
 //
 // It is company data, like everything on Invoice: WithCompany and
 // ForCompany pick the company. Reading needs invoice:read; creating,
-// editing and deactivating need invoice:issue. The rules on a client's
+// editing, deactivating and erasing need invoice:issue. The rules on a client's
 // fields are the issuance's own and they are the API's: a refusal comes
 // back as an *APIError 422.
 type Clients struct {
@@ -181,6 +181,21 @@ func (c *Clients) Deactivate(clientID string) error {
 		return err
 	}
 	_, err = c.send(http.MethodDelete, "/clients/"+escaped, nil, nil)
+	return err
+}
+
+// Erase deletes a client for good, active or not; it cannot be brought
+// back. For an erasure request: the client's name, tax id, contacts,
+// address and notes go. Documents already issued keep their own copy of
+// the recipient.
+func (c *Clients) Erase(clientID string) error {
+	escaped, err := segment(clientID)
+	if err != nil {
+		return err
+	}
+
+	_, err = c.send(http.MethodDelete, "/clients/"+escaped, nil, url.Values{"permanent": {"true"}})
+
 	return err
 }
 
