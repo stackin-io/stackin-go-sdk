@@ -273,13 +273,13 @@ type IssueRequest struct {
 	// Omitted when nil.
 	ForeignIDMissingReason *int
 
-	// SupplyPlaceIndicator is cIndOp, 6 digits; the API refuses 010104 and
-	// 010105. AdvancePaymentKeys are the access keys of the NF-e that billed
-	// advance payments this note settles, 1 to 99. IssuerIbsCbsRegime is
-	// tpRegimeIBSCBS, "1" to "4", and PaymentLinks the gPgtoVinc entries, 1
-	// to 99; the API refuses both in production before 2026-12-14.
-	// IssuerSuframaRegistration is ISUFEmit, 8 or 9 digits. NF-e only,
-	// omitted when empty.
+	// SupplyPlaceIndicator is cIndOp, reserved: the API accepts no value
+	// today, leave it empty. AdvancePaymentKeys are the access keys of the
+	// NF-e that billed advance payments this note settles, 1 to 99.
+	// IssuerIbsCbsRegime is tpRegimeIBSCBS, "1" to "4", and PaymentLinks the
+	// gPgtoVinc entries, 1 to 99; the API refuses both in production before
+	// 2026-12-14. IssuerSuframaRegistration is ISUFEmit, 8 or 9 digits. NF-e
+	// only, omitted when empty.
 	SupplyPlaceIndicator      string
 	AdvancePaymentKeys        []string
 	IssuerIbsCbsRegime        string

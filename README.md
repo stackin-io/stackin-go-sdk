@@ -230,12 +230,13 @@ inv.Issue(stackin.IssueRequest{ /* ... */
 })
 ```
 
-NF-e reform fields (all optional, NF-e only, left out when unset). On the request: `SupplyPlaceIndicator` (cIndOp, 6 digits), `AdvancePaymentKeys` (1 to 99 NF-e access keys, none twice), `IssuerIbsCbsRegime` (`"1"` to `"4"`), `IssuerSuframaRegistration` (8 or 9 digits) and `PaymentLinks` (1 to 99 `PaymentLink`: `TransactionID` of 2 to 35 characters and unique, a two-digit `Method`, `ReceiverTaxID` and `PspTaxIDRoot`). On a line (`br.Product`): `SimplesActivity` (`"01"`, `"02"`, `"03"`, `"04"` or `"90"`), `NetUnitPrice` and `NetAmount` (sent together), `ReferencedDocument` (`AccessKey` of 44 characters and an optional `ItemNumber` from 1 to 990) and, on `IbsCbs`, `SimplesNational` (`CbsRate` and an optional `IbsRate`, in percent; send it without the three rates for a CRT 1 issuer with no regular regime). `IssuerIbsCbsRegime`, `PaymentLinks`, `SimplesActivity`, `NetUnitPrice`, `NetAmount` and `SimplesNational` are refused by the API in production before 2026-12-14 with `FIELD_NOT_IN_PRODUCTION_YET`; homologation takes them now. The SDK checks the shapes above; which issuer takes which value (CRT, regime, the rate table), the access-key check digits, the CNPJ check digits and the `net_amount` arithmetic are the API's. `SaleTermsOf(detail)` reads the five request fields back.
+NF-e reform fields (all optional, NF-e only, left out when unset). On the request: `AdvancePaymentKeys` (1 to 99 NF-e access keys, none twice), `IssuerIbsCbsRegime` (`"1"` to `"4"`), `IssuerSuframaRegistration` (8 or 9 digits) and `PaymentLinks` (1 to 99 `PaymentLink`: `TransactionID` of 2 to 35 characters and unique, a two-digit `Method`, `ReceiverTaxID` and `PspTaxIDRoot`). On a line (`br.Product`): `SimplesActivity` (`"01"`, `"02"`, `"03"`, `"04"` or `"90"`), `NetUnitPrice` and `NetAmount` (sent together), `ReferencedDocument` (`AccessKey` of 44 characters and an optional `ItemNumber` from 1 to 990) and, on `IbsCbs`, `SimplesNational` (`CbsRate` and an optional `IbsRate`, in percent; send it without the three rates for a CRT 1 issuer with no regular regime). `IssuerIbsCbsRegime`, `PaymentLinks`, `SimplesActivity`, `NetUnitPrice`, `NetAmount` and `SimplesNational` are refused by the API in production before 2026-12-14 with `FIELD_NOT_IN_PRODUCTION_YET`; homologation takes them now. The SDK checks the shapes above; which issuer takes which value (CRT, regime, the rate table), the access-key check digits, the CNPJ check digits and the `net_amount` arithmetic are the API's. `SaleTermsOf(detail)` reads the request fields back.
+
+`SupplyPlaceIndicator` (cIndOp) is reserved: leave it out. The API accepts no value on an NF-e today, because the only two codes the national table allows there, `010104` and `010105`, need the `retirada` group, which the API does not write; any other code answers `SUPPLY_PLACE_NOT_ALLOWED_IN_NFE`.
 
 ```go
 inv.Issue(stackin.IssueRequest{ /* ... */
-	SupplyPlaceIndicator: "010101",
-	IssuerIbsCbsRegime:   "2",
+	IssuerIbsCbsRegime: "2",
 	PaymentLinks: []stackin.PaymentLink{{
 		TransactionID: "TX-001", Method: "17", ReceiverTaxID: "11222333000181", PspTaxIDRoot: "11222333",
 	}},
