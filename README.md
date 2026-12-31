@@ -415,7 +415,7 @@ result, err := inv.Correct(
 )
 ```
 
-The correction text is 15 to 1000 characters, and the access key must be an NF-e access key (44 characters) — both checked locally before the call. Any other key, an NFS-e's 50-digit one included, returns an `*InvoiceError`: NFS-e has no correction letter, so cancel and reissue instead.
+The correction text is 15 to 1000 characters, and the access key must be an NF-e access key (44 characters) — both checked locally before the call. Any other key, an NFS-e's 50-character one included, returns an `*InvoiceError`: NFS-e has no correction letter, so cancel and reissue instead.
 
 What a CC-e **cannot** fix: anything that changes the tax owed (base, rate,
 price, quantity, totals), the buyer or the seller, or the issue date. Those
