@@ -775,7 +775,7 @@ func (inv *Invoice) Invalidate(req InvalidationRequest) (map[string]any, error) 
 // nfeAccessKeyPattern is the shape of an NF-e access key (44 characters).
 // Positions 7-18 carry the start of the issuer's CNPJ, which may be
 // alphanumeric (IN RFB 2.229/2024); the rest of the key is numeric. An
-// NFS-e key is 50 digits and never matches.
+// NFS-e key is 50 characters and never matches.
 var nfeAccessKeyPattern = regexp.MustCompile(`^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$`)
 
 // Correct files a correction letter (CC-e). NF-e only: a key that is not an
