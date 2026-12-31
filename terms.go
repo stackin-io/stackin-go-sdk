@@ -50,16 +50,34 @@ type TransportVolume struct {
 	GrossWeight *float64 `json:"gross_weight,omitempty"`
 }
 
-// Transport is the freight mode (modFrete) and the volumes carried.
-// Volumes left nil lets the API derive one from the lines' weights; an
-// empty non-nil slice is sent as [] and writes none.
+// Carrier is the transporter (transporta) of an NF-e. Every field is optional
+// and sent only when set, but a Carrier with none is refused by the API. TaxID
+// is a CNPJ or a CPF and may be left out for a carrier abroad (State "EX").
+// StateRegistration is 2 to 14 digits or "ISENTO" and needs State.
+type Carrier struct {
+	TaxID             string `json:"tax_id,omitempty"`
+	Name              string `json:"name,omitempty"`
+	StateRegistration string `json:"state_registration,omitempty"`
+	Address           string `json:"address,omitempty"`
+	City              string `json:"city,omitempty"`
+	State             string `json:"state,omitempty"`
+}
+
+// Transport is the freight mode (modFrete), the carrier and the volumes
+// carried. A nil Carrier is left out. Volumes left nil lets the API derive
+// one from the lines' weights; an empty non-nil slice is sent as [] and
+// writes none.
 type Transport struct {
 	FreightMode string
+	Carrier     *Carrier
 	Volumes     []TransportVolume
 }
 
 func (t Transport) MarshalJSON() ([]byte, error) {
 	out := map[string]any{"freight_mode": t.FreightMode}
+	if t.Carrier != nil {
+		out["carrier"] = t.Carrier
+	}
 	if t.Volumes != nil {
 		out["volumes"] = t.Volumes
 	}
@@ -69,12 +87,14 @@ func (t Transport) MarshalJSON() ([]byte, error) {
 func (t *Transport) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		FreightMode string          `json:"freight_mode"`
+		Carrier     *Carrier        `json:"carrier"`
 		Volumes     json.RawMessage `json:"volumes"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
 	t.FreightMode = raw.FreightMode
+	t.Carrier = raw.Carrier
 	t.Volumes = nil
 	if len(raw.Volumes) > 0 && string(raw.Volumes) != "null" {
 		t.Volumes = []TransportVolume{}
