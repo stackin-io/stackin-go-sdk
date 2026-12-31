@@ -307,3 +307,66 @@ func TestIssueRefusesNegativeLineWeights(t *testing.T) {
 		_ = name
 	}
 }
+
+func TestTransportCarrierSent(t *testing.T) {
+	req := nfeRequest(nfeItem())
+	req.Transport = &Transport{FreightMode: "0", Carrier: &Carrier{
+		TaxID: "11222333000181", Name: "Transportes Exemplo Ltda", StateRegistration: "251234567",
+		Address: "Rua das Cargas, 100, Centro", City: "Joinville", State: "SC",
+	}}
+
+	raw, _, err := captureIssue(t, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := sentFields(t, raw)
+
+	want := map[string]any{
+		"freight_mode": "0",
+		"carrier": map[string]any{
+			"tax_id":             "11222333000181",
+			"name":               "Transportes Exemplo Ltda",
+			"state_registration": "251234567",
+			"address":            "Rua das Cargas, 100, Centro",
+			"city":               "Joinville",
+			"state":              "SC",
+		},
+	}
+	if !reflect.DeepEqual(body["transport"], want) {
+		t.Errorf("transport = %#v, want %#v", body["transport"], want)
+	}
+}
+
+func TestTransportCarrierOmittedAndPartial(t *testing.T) {
+	cases := []struct {
+		name string
+		in   Transport
+		want string
+	}{
+		{"nil carrier", Transport{FreightMode: "1"}, `{"freight_mode":"1"}`},
+		{"abroad", Transport{FreightMode: "0", Carrier: &Carrier{Name: "Cargo Ltd", State: "EX"}}, `{"carrier":{"name":"Cargo Ltd","state":"EX"},"freight_mode":"0"}`},
+	}
+	for _, c := range cases {
+		out, err := json.Marshal(c.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(out) != c.want {
+			t.Errorf("%s: %s, want %s", c.name, out, c.want)
+		}
+	}
+}
+
+func TestSaleTermsReadsCarrier(t *testing.T) {
+	terms, err := SaleTermsOf(map[string]any{"transport": map[string]any{
+		"freight_mode": "0",
+		"carrier":      map[string]any{"tax_id": "11222333000181", "name": "Transportes Exemplo Ltda", "state": "SC"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &Carrier{TaxID: "11222333000181", Name: "Transportes Exemplo Ltda", State: "SC"}
+	if terms.Transport == nil || !reflect.DeepEqual(terms.Transport.Carrier, want) {
+		t.Errorf("carrier = %#v", terms.Transport)
+	}
+}

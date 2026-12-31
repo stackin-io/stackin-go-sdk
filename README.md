@@ -217,14 +217,21 @@ After:   state, city, federal := 0.1, 0.0, 0.9
          IbsCbs{RateState: &state, RateCity: &city, RateFederal: &federal}
 ```
 
-NF-e sale terms (all optional, NF-e only, sent only when set): `Presence` (`"0"`-`"5"`, `"9"`), `Intermediary`, `Transport`, `Payments` and `Change`. `Product.NetWeight` and `GrossWeight` are one unit's kg. Pointers (`TransportVolume.Quantity *int`, the weights and `Change *float64`) let a real `0` go out; `Payment.Amount` is always sent. A nil `Transport.Volumes` is left out and an empty non-nil one is sent as `[]`. The SDK checks only the code sets of `Presence` and `FreightMode`, a two-digit `Method`, `Description` on method `"99"`, weights of at least 0 (volume weights at most 3 decimal places, `Payment.Amount` and `Change` at most 2), 1 to 100 payments (an empty non-nil `Payments` is refused) and a 2-60 character `Intermediary.Identifier`; the fiscal rules are the API's. `Reissue` takes none of them: it reuses the stored terms, and `SaleTermsOf(detail)` reads them back.
+NF-e sale terms (all optional, NF-e only, sent only when set): `Presence` (`"0"`-`"5"`, `"9"`), `Intermediary`, `Transport`, `Payments` and `Change`. `Product.NetWeight` and `GrossWeight` are one unit's kg. Pointers (`TransportVolume.Quantity *int`, the weights and `Change *float64`) let a real `0` go out; `Payment.Amount` is always sent. `Transport.Carrier` (`*stackin.Carrier`: `TaxID` CNPJ or CPF, `Name`, `StateRegistration`, `Address`, `City`, `State`, every field optional) names the transporter; a nil one is left out, and the API refuses an empty `Carrier`, an IE without `State`, a carrier with `FreightMode` `"9"`, and a carrier that is not the sender (mode `"3"`) or the receiver (mode `"4"`). A nil `Transport.Volumes` is left out and an empty non-nil one is sent as `[]`. The SDK checks only the code sets of `Presence` and `FreightMode`, a two-digit `Method`, `Description` on method `"99"`, weights of at least 0 (volume weights at most 3 decimal places, `Payment.Amount` and `Change` at most 2), 1 to 100 payments (an empty non-nil `Payments` is refused) and a 2-60 character `Intermediary.Identifier`; the fiscal rules are the API's. `Reissue` takes none of them: it reuses the stored terms, and `SaleTermsOf(detail)` reads them back.
 
 ```go
 zero := 0.0
 inv.Issue(stackin.IssueRequest{ /* ... */
 	Presence:     "2",
 	Intermediary: &stackin.Intermediary{TaxID: "11222333000181", Identifier: "loja-1"},
-	Transport:    &stackin.Transport{FreightMode: "1", Volumes: []stackin.TransportVolume{{Species: "CAIXA", NetWeight: &zero}}},
+	Transport: &stackin.Transport{
+		FreightMode: "0",
+		Carrier: &stackin.Carrier{
+			TaxID: "11222333000181", Name: "Transportes Exemplo Ltda", StateRegistration: "251234567",
+			Address: "Rua das Cargas, 100, Centro", City: "Joinville", State: "SC",
+		},
+		Volumes: []stackin.TransportVolume{{Species: "CAIXA", NetWeight: &zero}},
+	},
 	Payments:     []stackin.Payment{{Method: "17", Amount: 100}},
 	Change:       &zero,
 })
