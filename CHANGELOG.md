@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.34.1 — 2026-12-31
+
+### Bug Fixes
+- **nfse:** accept NFS-e access keys with letters (#97)
+
 ## v0.34.0 — 2026-12-29
 
 ### Features
