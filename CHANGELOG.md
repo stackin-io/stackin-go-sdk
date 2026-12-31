@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.35.0 — 2026-12-31
+
+### Features
+- **nfe:** send transport.carrier (#102)
+
+### Docs
+- **nfe:** describe SupplyPlaceIndicator as reserved (#100)
+
 ## v0.34.1 — 2026-12-31
 
 ### Bug Fixes
