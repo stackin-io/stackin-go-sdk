@@ -10,7 +10,7 @@ import (
 var (
 	digits30        = regexp.MustCompile(`^[0-9]{30}$`)
 	digits14        = regexp.MustCompile(`^[0-9]{14}$`)
-	nfseKeyPattern  = regexp.MustCompile(`^[0-9]{6}[0-9A-Z]{14}[0-9]{30}$`)
+	nfseKeyPattern  = regexp.MustCompile(`^(?:[0-9]{6}[0-9A-Z]{14}[0-9]{30}|[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9])$`)
 	nfeKeyPattern   = regexp.MustCompile(`^[0-9]{6}[0-9A-Z]{14}[0-9]{24}$`)
 	alnum15         = regexp.MustCompile(`^[A-Za-z0-9]{1,15}$`)
 	municipalNfseNo = regexp.MustCompile(`^\d{1,15}$`)

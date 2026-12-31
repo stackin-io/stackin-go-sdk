@@ -354,6 +354,47 @@ func TestNfseRefusalsNeverReachTheNetwork(t *testing.T) {
 	}
 }
 
+func TestNfseKeyShapes(t *testing.T) {
+	prefix := "35503081211222333000181"
+
+	naming := func(key string) IssueRequest {
+		req := nfseRequest(&br.NfseDetails{
+			Substitution: &br.Substitution{AccessKey: key, ReasonCode: "1"},
+			Deductions: &br.Deductions{Documents: []br.DeductionDocument{{
+				Type: 1, NfseKey: key, IssueDate: day(2026, 1, 1), TotalAmount: 1, DeductedAmount: 1,
+			}}},
+		})
+		req.Items = []br.Product{serviceLine(func(p *br.Product) {
+			p.IbsCbs = &br.IbsCbs{CST: "000", Classification: "000001", ReferencedNfse: []string{key}}
+		})}
+
+		return req
+	}
+
+	for _, key := range []string{prefix + strings.Repeat("0", 27), prefix + strings.Repeat("0", 22) + "A1B24"} {
+		raw, _, err := captureIssue(t, naming(key))
+		if err != nil {
+			t.Fatalf("%s: %v", key, err)
+		}
+
+		if got := strings.Count(string(raw), key); got != 3 {
+			t.Errorf("%s sent %d times, want 3: %s", key, got, raw)
+		}
+	}
+
+	refused := []string{
+		prefix + strings.Repeat("0", 22) + "a1b24",
+		prefix + strings.Repeat("0", 22) + "A1B2C",
+		prefix + strings.Repeat("0", 21) + "XA1B24",
+		prefix + strings.Repeat("0", 21) + "A1B24",
+	}
+
+	for _, key := range refused {
+		details := &br.NfseDetails{Substitution: &br.Substitution{AccessKey: key, ReasonCode: "1"}}
+		expectRefusal(t, nfseRequest(details), "nfse.substitution.access_key must be")
+	}
+}
+
 func TestRecipientFieldsGoOut(t *testing.T) {
 	req := nfseRequest(nil)
 	req.RecipientMunicipalRegistration = "12.345-6"
