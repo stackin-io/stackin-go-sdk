@@ -175,6 +175,41 @@ func (e *ItemNotFoundError) Unwrap() error {
 	return &e.APIError
 }
 
+// ItemImageNotFoundError is the API's 404 ITEM_IMAGE_NOT_FOUND: the item has
+// no image with that id. errors.As still finds the *APIError inside.
+type ItemImageNotFoundError struct {
+	APIError
+	Message string
+}
+
+func (e *ItemImageNotFoundError) Unwrap() error {
+	return &e.APIError
+}
+
+// ItemImageLimitReachedError is the API's 409 ITEM_IMAGE_LIMIT_REACHED: the
+// item already holds the most images a gallery takes. errors.As still finds
+// the *APIError inside.
+type ItemImageLimitReachedError struct {
+	APIError
+	Message string
+}
+
+func (e *ItemImageLimitReachedError) Unwrap() error {
+	return &e.APIError
+}
+
+// ItemImagesUnavailableError is the API's 503 ITEM_IMAGES_UNAVAILABLE:
+// sending and removing images is off, or the storage failed. Images reports
+// Enabled false while it is off. errors.As still finds the *APIError inside.
+type ItemImagesUnavailableError struct {
+	APIError
+	Message string
+}
+
+func (e *ItemImagesUnavailableError) Unwrap() error {
+	return &e.APIError
+}
+
 // ItemInactiveError is the API's 422 ITEM_INACTIVE: the catalog item named
 // by ItemID is deactivated. Reactivate it, or issue without it. errors.As
 // still finds the *APIError inside.
@@ -336,6 +371,12 @@ func newAPIError(status int, detail string, raw json.RawMessage, body []byte, he
 		return &ItemAlreadyExistsError{APIError: base, Message: parsed.Message, ItemID: parsed.ItemID, Field: parsed.Field}
 	case status == http.StatusNotFound && parsed.Code == "ITEM_NOT_FOUND":
 		return &ItemNotFoundError{APIError: base, Message: parsed.Message, ItemID: parsed.ItemID}
+	case status == http.StatusNotFound && parsed.Code == "ITEM_IMAGE_NOT_FOUND":
+		return &ItemImageNotFoundError{APIError: base, Message: parsed.Message}
+	case status == http.StatusConflict && parsed.Code == "ITEM_IMAGE_LIMIT_REACHED":
+		return &ItemImageLimitReachedError{APIError: base, Message: parsed.Message}
+	case status == http.StatusServiceUnavailable && parsed.Code == "ITEM_IMAGES_UNAVAILABLE":
+		return &ItemImagesUnavailableError{APIError: base, Message: parsed.Message}
 	case status == http.StatusUnprocessableEntity && parsed.Code == "ITEM_INACTIVE":
 		return &ItemInactiveError{APIError: base, Message: parsed.Message, ItemID: parsed.ItemID}
 	case status == http.StatusUnprocessableEntity && parsed.Code == "ITEM_KIND_MISMATCH":

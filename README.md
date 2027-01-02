@@ -777,6 +777,32 @@ stackin.NewInvoice(stackin.WithAPIKey("...")).Issue(stackin.IssueRequest{
 - On `Issue`, a line with `ItemID` may leave `Description` empty: it is left out of the request and the catalog fills it, with `Unit`, `Barcode`, `NCM`, `CFOP`, `CEST`, `Tax`, `ServiceCode`, `TaxRetained` and the price (when neither `Amount` nor `UnitPrice` is set). A field set on the line wins. With `ItemID`, the SDK does not default `Unit` to `UN`, sends `tax_retained` only when `TaxRetained` is set (it is a `*bool`, so `ptr(false)` turns off a retention the item has) and does not require `NCM`/`CFOP` locally on an NF-e: the API checks the filled line. An item whose tax situation needs an ICMS base and rate is refused (`*ItemTaxRequiredError`) unless the line sends its own `Tax`.
 - Reading needs `invoice:read`; creating, editing and deactivating need `invoice:issue`. `WithCompany` and `ForCompany` work here as on `Invoice`. Responses are plain maps, as on `Clients`.
 
+### Item images
+
+A product or a service holds up to 10 images, one of them the primary. Reading the gallery needs `product:read` or `service:read` (by the item's kind); sending, ordering, choosing the primary and removing need `product:write` or `service:write`.
+
+```go
+gallery, err := items.Images(id) // Enabled, MaxImages, limits and Data, the images in order
+
+file, _ := os.Open("front.jpg")
+defer file.Close()
+image, created, err := items.AddImage(id, stackin.ImageFile{Name: "front.jpg", Content: file}, true)
+
+image, created, err = items.AddImageURL(id, stackin.ImageURL{
+	URL: "https://cdn.example.com/back.jpg", Source: "nuvemshop", ExternalReference: "img-7",
+})
+
+items.OrderImages(id, []string{secondID, firstID}) // every image once
+items.SetPrimaryImage(id, secondID)
+items.DeleteImage(id, firstID) // removing the primary promotes the next one
+```
+
+- `created` is true for the API's 201 and false for its 200, the image the item already had (same bytes, or same `Source` and `ExternalReference`).
+- JPEG, PNG or WebP up to 4 MB as a file (5 MB from a URL); JPEG and PNG up to 4096 x 4096 and WebP up to 2048 x 2048. The SDK checks none of it: the API judges the bytes and answers 422 with the code in `APIError.Code`.
+- A URL must be `https` on port 443, on the public internet. `Source` is `manual` when empty, or `nuvemshop`, `yampi`, `wix`, `shopify`, `woocommerce`.
+- Every image `url` is signed and valid for one hour: read the item again for a new one instead of storing it. An item read carries `images` and `primary_image_url`.
+- Sending is limited to 120 requests per minute per company (`*RateLimitedError`). While sending is off the gallery answers `Enabled` false, and sending and removing answer `*ItemImagesUnavailableError`. The other refusals are `*ItemImageNotFoundError` and `*ItemImageLimitReachedError`.
+
 ## XML of an issued document
 
 `XML` returns the authorized XML of a document this company issued, as text: an NF-e's `nfeProc` (the signed NF-e with the SEFAZ's `protNFe`) when that answer was kept, else the signed NF-e; an NFS-e as the national ADN returned it. It reads what the API stored and does not call the authorizer.
