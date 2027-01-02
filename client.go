@@ -1083,7 +1083,13 @@ func (inv *transport) attempt(token, method, path string, payload any, params ur
 	}
 
 	var body io.Reader
-	if payload != nil {
+	contentType := "application/json"
+	switch typed := payload.(type) {
+	case nil:
+	case *multipartPayload:
+		body = bytes.NewReader(typed.data)
+		contentType = typed.contentType
+	default:
 		raw, err := json.Marshal(payload)
 		if err != nil {
 			return nil, 0, err
@@ -1096,7 +1102,7 @@ func (inv *transport) attempt(token, method, path string, payload any, params ur
 		return nil, 0, &ConnectionFailedError{Message: err.Error()}
 	}
 	if payload != nil {
-		httpReq.Header.Set("Content-Type", "application/json")
+		httpReq.Header.Set("Content-Type", contentType)
 	}
 	if token != "" {
 		httpReq.Header.Set("Authorization", "Bearer "+token)
