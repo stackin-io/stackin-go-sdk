@@ -41,11 +41,13 @@ func (i *Items) imagesPath(itemID string, rest ...string) (string, error) {
 	}
 
 	path := "/items/" + escaped + "/images"
+
 	for _, part := range rest {
 		escapedPart, err := segment(part)
 		if err != nil {
 			return "", err
 		}
+
 		path += "/" + escapedPart
 	}
 
@@ -70,12 +72,14 @@ func (i *Items) Images(itemID string) (map[string]any, error) {
 // becomes its primary. Needs product:write or service:write; a gallery that
 // is full is a *ItemImageLimitReachedError and one that is off a
 // *ItemImagesUnavailableError. Type, size and dimensions are the API's to
-// judge.
+// judge. The content is read whole into memory before it is sent, so pass a
+// reader for one image, not for an unbounded stream.
 func (i *Items) AddImage(itemID string, file ImageFile, isPrimary bool) (image map[string]any, created bool, err error) {
 	path, err := i.imagesPath(itemID)
 	if err != nil {
 		return nil, false, err
 	}
+
 	if file.Content == nil {
 		return nil, false, &InvoiceError{Message: "image content is required"}
 	}
@@ -86,6 +90,7 @@ func (i *Items) AddImage(itemID string, file ImageFile, isPrimary bool) (image m
 	}
 
 	name := file.Name
+
 	if name == "" {
 		name = "image"
 	}
@@ -95,6 +100,7 @@ func (i *Items) AddImage(itemID string, file ImageFile, isPrimary bool) (image m
 
 	header := textproto.MIMEHeader{}
 	header.Set("Content-Disposition", fmt.Sprintf(`form-data; name="file"; filename=%q`, name))
+
 	if file.ContentType != "" {
 		header.Set("Content-Type", file.ContentType)
 	} else {
@@ -105,12 +111,15 @@ func (i *Items) AddImage(itemID string, file ImageFile, isPrimary bool) (image m
 	if err != nil {
 		return nil, false, err
 	}
+
 	if _, err := part.Write(content); err != nil {
 		return nil, false, err
 	}
+
 	if err := writer.WriteField("is_primary", strconv.FormatBool(isPrimary)); err != nil {
 		return nil, false, err
 	}
+
 	if err := writer.Close(); err != nil {
 		return nil, false, err
 	}

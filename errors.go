@@ -199,8 +199,8 @@ func (e *ItemImageLimitReachedError) Unwrap() error {
 }
 
 // ItemImagesUnavailableError is the API's 503 ITEM_IMAGES_UNAVAILABLE:
-// sending and removing images is off, or the storage failed. Images reports
-// Enabled false while it is off. errors.As still finds the *APIError inside.
+// sending and removing images is off or the storage is unavailable. Images
+// reports Enabled false while it is off. errors.As still finds the *APIError inside.
 type ItemImagesUnavailableError struct {
 	APIError
 	Message string

@@ -89,9 +89,32 @@ func TestItemsAddImageDefaultsNameAndType(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	raw := (*seen)[0].Raw
-	if !strings.Contains(raw, `filename="image"`) || !strings.Contains(raw, "application/octet-stream") || !strings.Contains(raw, "false") {
-		t.Errorf("body %q", raw)
+	got := (*seen)[0]
+	_, params, err := mime.ParseMediaType(got.Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reader := multipart.NewReader(strings.NewReader(got.Raw), params["boundary"])
+	fields := map[string]string{}
+	for {
+		part, err := reader.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		data, _ := io.ReadAll(part)
+		fields[part.FormName()] = string(data)
+		if part.FormName() == "file" && (part.FileName() != "image" || part.Header.Get("Content-Type") != "application/octet-stream") {
+			t.Errorf("file part %q %q", part.FileName(), part.Header.Get("Content-Type"))
+		}
+	}
+
+	if fields["file"] != "x" || fields["is_primary"] != "false" {
+		t.Errorf("fields %v", fields)
 	}
 }
 
